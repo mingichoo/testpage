@@ -225,7 +225,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .qc .cpos{position:absolute;top:14px;left:16px}
 .qc .csay{position:absolute;top:6px;right:6px}
 .qc .clv{position:absolute;top:16px;right:16px;font-size:13px;font-weight:700;color:var(--sub)}
-.qo{display:flex;flex-direction:column;gap:8px;padding:10px 16px 8px}
+.qo{display:flex;flex-direction:column;gap:6px;padding:8px 16px 6px}
 .qo .op{display:flex;align-items:center;border:2px solid var(--sep);border-radius:18px;min-height:54px;background:light-dark(#fff,transparent)}
 .qo .op .pk{flex:1;display:flex;align-items:center;gap:10px;padding:6px 4px 6px 18px;text-align:left;min-height:50px}
 .qo .op .tx{flex:1;font-size:18px;font-weight:700;line-height:1.35}
@@ -498,6 +498,7 @@ const app = document.getElementById('app');
 const applyFuri = () => app.classList.toggle('nofuri', !S.furi);
 applyFuri();
 const wordsOf = lv => lv === '전체' ? WORDS : WORDS.filter(w => w.level === lv);
+const NIGHT = ['이자카야', '바·클럽'];
 const phrasesOf = lv => lv === '전체' ? PHRASES : PHRASES.filter(p => p.level === lv);
 
 function wordItem(w, reverse) {
@@ -513,6 +514,8 @@ const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)
 const quizzes = {
   word: lv => shuffle(wordsOf(lv)).slice(0, 10).map((w, i) => wordItem(w, i % 2 === 1)),
   phrase: lv => { const all = phrasesOf(lv); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
+  // 술자리·바·클럽: 이자카야/바·클럽 회화 (레벨 무관, 안 푼 것 먼저)
+  night: () => { const all = PHRASES.filter(p => NIGHT.includes(p.category)); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
   wrong: () => shuffle(S.wrong.map(id => {
     const raw = id.slice(2);
     if (id[0] === 'w') { const w = WORDS.find(x => x.id === raw); return w && wordItem(w, Math.random() < .5); }
@@ -550,7 +553,7 @@ function home() {
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
     ${today}
     <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제')}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개`)}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개`)}${row('q-night', 'bubble', 'var(--purple, #af52de)', '술자리 · 바 · 클럽 회화', `현지인과 친해지는 표현 ${PHRASES.filter(p => NIGHT.includes(p.category)).length}개 · 전 레벨`)}</div>
     <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개`, !S.wrong.length)}</div>
   </div>`;
   setupToday();
@@ -805,6 +808,7 @@ app.addEventListener('click', e => {
   else if (a === 'q-word') quizStart('word', lvName(S.level) + ' 단어 퀴즈');
   else if (a === 'q-phrase') quizStart('phrase', lvName(S.level) + ' 회화 표현');
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
+  else if (a === 'q-night') quizStart('night', '술자리 · 바 · 클럽 회화');
   else if (a === 'q-again') quizStart(Q.type, Q.title, true);
   else if (a === 'next') { if (Q.checked) { Q.i++; const p = Q.ans[Q.i]; Q.sel = p === undefined ? null : p; Q.checked = p !== undefined; Q.sheet = false; quiz(); } else if (Q.sel !== null) check(); }
   else if (a === 'prev') { if (Q.i > 0) { Q.i--; Q.sel = Q.ans[Q.i] === undefined ? null : Q.ans[Q.i]; Q.checked = Q.ans[Q.i] !== undefined; Q.sheet = false; Q.said = Q.i; quiz(); } }

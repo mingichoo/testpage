@@ -10,7 +10,7 @@ from collections import Counter
 RX = re.compile(r"\[([^|\]]+)\|([^\]]+)\]")
 LEVELS = {"N5", "N4", "N3"}
 POS = {"명사", "대명사", "동사", "い형용사", "な형용사", "부사", "조사", "문형", "표현", "인사말", "의문사", "지시어", "접속사"}
-CATS = {None, "여행", "이자카야", "친구", "연인", "일상"}
+CATS = {None, "여행", "이자카야", "바·클럽", "친구", "연인", "일상"}
 errors = []
 
 
@@ -46,7 +46,7 @@ for p in phr["phrases"]:
     if p.get("level") not in LEVELS:
         errors.append(f"{w}: level은 N5/N4/N3")
     if p.get("category") not in CATS:
-        errors.append(f"{w}: category는 여행/이자카야/친구/연인/일상 중 하나(또는 없음)")
+        errors.append(f"{w}: category는 여행/이자카야/바·클럽/친구/연인/일상 중 하나(또는 없음)")
     opts = p.get("options", [])
     if len(opts) != 5 or len(set(map(plain, opts))) != 5:
         errors.append(f"{w}: 보기는 서로 다른 5개")
