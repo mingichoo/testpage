@@ -176,7 +176,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .sw{width:51px;height:31px;border-radius:16px;background:var(--cell2);position:relative;transition:background .2s;flex:none}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .sw.on{background:var(--green)}.sw.on::after{transform:translateX(20px)}
-.count{text-align:center;color:var(--sub);font-size:14px;margin:14px 0 10px;font-variant-numeric:tabular-nums}
+.count{position:relative;text-align:center;color:var(--sub);font-size:14px;margin:14px 0 10px;font-variant-numeric:tabular-nums;min-height:34px;display:flex;align-items:center;justify-content:center}
+.fprev{position:absolute;left:16px;height:34px;padding:0 12px;border-radius:17px;background:var(--cell);color:var(--blue);font-size:15px;font-weight:600}
 .fc{margin:0 16px;min-height:330px;border-radius:24px;background:var(--cell);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;width:calc(100% - 32px);box-shadow:0 1px 2px rgba(0,0,0,.05);animation:pop .35s ease}
 .fc.flip{background:light-dark(#e6f0ff,#0d2340)}
 @keyframes pop{from{transform:scale(.96);opacity:.6}to{transform:none;opacity:1}}
@@ -645,12 +646,22 @@ function flashStart(keepToggle) {
   F = { only, cards: shuffle(only ? all.filter(w => !S.known.includes(w.id)) : all), i: 0, flip: false, knew: 0 };
   flash(); autoSay();
 }
+// 한 바퀴 끝나면 외운 단어까지 다시 섞어서 계속 (반복 학습)
+function flashRound() {
+  const all = wordsOf(S.level), lastId = F.cards.length ? F.cards[F.cards.length - 1].id : null;
+  const pool = F.only ? all.filter(w => !S.known.includes(w.id)) : all;
+  if (!pool.length) { F.cards = []; return; }
+  let cards = shuffle(pool);
+  if (cards.length > 1 && cards[0].id === lastId) cards.push(cards.shift()); // 같은 단어 연속 방지
+  toast(`${F.round || 1}바퀴 완료 · ${F.cards.length}개 중 ${F.knew}개 외움 · 다시 섞었어요`);
+  F.round = (F.round || 1) + 1; F.cards = cards; F.i = 0; F.knew = 0; F.marks = {};
+}
 function flash() {
   const c = F.cards[F.i];
   let body;
   if (!F.cards.length) body = `<div class="done"><p>${F.only ? '모든 단어를 외웠어요! 🎉' : '단어가 없어요'}</p></div>`;
   else if (!c) body = `<div class="done"><h2>한 바퀴 완료!</h2><p>${F.cards.length}개 중 ${F.knew}개를 알고 있었어요</p><button class="btn" data-a="flash-again">다시 하기</button></div>`;
-  else body = `<div class="count">${F.i + 1} / ${F.cards.length}</div>
+  else body = `<div class="count">${F.i > 0 ? '<button class="fprev" data-a="fprev" aria-label="이전 단어">‹ 이전</button>' : ''}${F.round > 1 ? F.round + '바퀴째 · ' : ''}${F.i + 1} / ${F.cards.length}</div>
     <div class="fc ${F.flip ? 'flip' : ''}" data-say="${esc(c.kana)}" role="button" tabindex="0" aria-label="발음 듣기"><span class="fcpos">${posB(c.pos)}</span><span class="k jp">${rb(c.furigana)}</span>
     ${F.flip ? `<span class="m">${esc(c.meaning)}</span>${c.examples && c.examples[0] ? `<div class="fcex jp tap" data-say="${esc(plain(c.examples[0].ja))}">${rb(c.examples[0].ja)}<span class="ko">${esc(c.examples[0].ko)}</span></div>` : ''}` : '<span class="h">탭하면 발음을 들려줘요</span>'}<button class="fcflip" data-a="flip" aria-label="${F.flip ? '뜻 숨기기' : '뜻 보기'}">${F.flip ? '뜻 숨기기' : '뜻 보기'}</button></div>
     <div class="two"><button class="btn" style="background:var(--red)" data-a="unk">몰라요</button><button class="btn" style="background:var(--green)" data-a="kn">외웠어요</button></div>`;
@@ -754,7 +765,8 @@ app.addEventListener('click', e => {
   else if (a === 'today') { const k = +b.dataset.k; todayOpen = todayOpen === k ? -1 : k; tIdx = k; home(); }
   else if (a === 'only') { F.only = !F.only; flashStart(true); }
   else if (a === 'flip') { F.flip = !F.flip; flash(); }
-  else if (a === 'kn' || a === 'unk') { setKnown(F.cards[F.i].id, a === 'kn'); if (a === 'kn') F.knew++; F.i++; F.flip = false; flash(); autoSay(); }
+  else if (a === 'fprev') { if (F.i > 0) { F.i--; F.flip = false; flash(); autoSay(); } }
+  else if (a === 'kn' || a === 'unk') { setKnown(F.cards[F.i].id, a === 'kn'); F.marks = F.marks || {}; F.marks[F.cards[F.i].id] = a === 'kn'; F.knew = Object.values(F.marks).filter(Boolean).length; F.i++; F.flip = false; if (F.i >= F.cards.length) flashRound(); flash(); autoSay(); }
   else if (a === 'q-word') quizStart('word', lvName(S.level) + ' 단어 퀴즈');
   else if (a === 'q-phrase') quizStart('phrase', lvName(S.level) + ' 회화 표현');
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
