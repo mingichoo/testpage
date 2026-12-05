@@ -411,7 +411,8 @@ function sfx(ok) {
   try {
     if (c.state !== 'running') c.resume();
     clearTimeout(sessT); setSess(S.loud === false ? 'auto' : 'playback');
-    const t0 = c.currentTime + 0.01, out = c.createGain(); out.gain.value = 0.22; out.connect(c.destination);
+    const t0 = c.currentTime + 0.01, out = c.createGain(), comp = c.createDynamicsCompressor();
+    out.gain.value = ok ? 1.0 : 0.75; comp.threshold.value = -6; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination); // 크게, 찢어지지 않게
     const tone = (f, at, dur, type, f2) => {
       const o = c.createOscillator(), g = c.createGain();
       o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
@@ -730,7 +731,7 @@ app.addEventListener('click', e => {
   const lvB = e.target.closest('[data-lv]');
   if (lvB) { S.level = lvB.dataset.lv; store.save(); home(); return; }
   const oB = e.target.closest('[data-o]');
-  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } if (it.speech[o]) speak(it.speech[o]); return; }
+  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); sfx(o === it.answer); } if (it.speech[o]) speak(it.speech[o]); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
   if (a === 'home') home();
