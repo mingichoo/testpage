@@ -390,6 +390,26 @@ function playBuf(buf, btn) {
   s.onended = () => { if (aSrc === s) { aSrc = null; aDone(); sessEnd(); } };
   aSrc = s; s.start(0);
 }
+// 정답/오답 알림음 (합성음, 파일 없음)
+function sfx(ok) {
+  if (S.sfx === false) return;
+  const c = getCtx(); if (!c) return;
+  try {
+    if (c.state !== 'running') c.resume();
+    clearTimeout(sessT); setSess(S.loud === false ? 'auto' : 'playback');
+    const t0 = c.currentTime + 0.01, out = c.createGain(); out.gain.value = 0.22; out.connect(c.destination);
+    const tone = (f, at, dur, type, f2) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(1, at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + 0.02); return o;
+    };
+    let last;
+    if (ok) { tone(1046.5, t0, 0.16, 'sine'); last = tone(1568, t0 + 0.09, 0.32, 'sine'); }   // 딩-동 ↑
+    else { tone(220, t0, 0.14, 'square', 180); last = tone(165, t0 + 0.13, 0.24, 'square', 130); } // 뚜둥 ↓
+    last.onended = () => sessEnd();
+  } catch (e) {}
+}
 function speak(text, btn) {
   const f = AIDX[text];
   if (f) {
@@ -430,7 +450,7 @@ function toast(msg) { const d = document.createElement('div'); d.className = 'to
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const store = (() => {
-  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true };
+  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem('nihongo') || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem('nihongo', JSON.stringify(s)); } catch (e) {} };
   return { s, save };
@@ -516,7 +536,7 @@ function todayPhrase() {
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
-    <div class="hdr">음성</div><div class="grp"><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 재생 중 상단에 플레이어 표시가 잠깐 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 재생 중 상단에 플레이어 표시가 잠깐 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -652,6 +672,7 @@ function check() {
   store.save();
   Q.ans[Q.i] = Q.sel;
   Q.checked = true; quiz();
+  sfx(ok);
 }
 
 /* ---------- 이벤트 ---------- */
@@ -669,6 +690,7 @@ app.addEventListener('click', e => {
   else if (a === 'flash-again') flashStart(true);
   else if (a === 'furi') { S.furi = !S.furi; store.save(); applyFuri(); settings(); }
   else if (a === 'auto') { S.auto = !S.auto; store.save(); settings(); }
+  else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
   else if (a === 'loud') { S.loud = S.loud === false; store.save(); settings(); }
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
