@@ -36,6 +36,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .say{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;padding:0;color:var(--blue);border-radius:50%}
 .say svg{width:22px;height:22px;display:block}
 .say.on{animation:pulse .8s ease infinite}
+.tap{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:6px;transition:background .15s}
+.tap.on{background:light-dark(rgba(0,122,255,.12),rgba(10,132,255,.22))}
 @keyframes pulse{50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -427,12 +429,12 @@ function home() {
   const now = new Date(), ctx = tp ? tp.situation.replace(/"[^"]*"/g, '').trim() : '';
   const today = tp ? `<div class="tc ${todayOpen ? 'open' : ''}">
       <div class="tc-top"><div><b>오늘의 회화 표현</b><span>${now.getMonth() + 1}월 ${now.getDate()}일</span></div><span class="tc-lv">${tp.category ? esc(tp.category) + ' · ' : ''}${tp.level}</span></div>
-      <div class="tc-main"><div class="tc-txt"><div class="tc-jp jp">${rb(tp.answer)}</div>
+      <div class="tc-main"><div class="tc-txt"><div class="tc-jp jp tap" data-say="${esc(plain(tp.answer))}">${rb(tp.answer)}</div>
       <div class="tc-ko">${esc((tp.translations || {})[tp.answer] || '')}</div>
       ${ctx ? `<div class="tc-ctx">${esc(ctx)}</div>` : ''}</div>${sayBtn(plain(tp.answer), 'tcbig')}</div>
       <button class="tc-more" data-a="today"><span>해설 · 단어</span><i>›</i></button>
       ${todayOpen ? `<div class="tc-sec"><h5>해설</h5><div class="tc-box jp">${rbi(tp.explanation)}</div>
-        ${(tp.vocab || []).length ? `<h5 style="margin-top:12px">단어</h5><div class="vlist">${tp.vocab.map(v => `<div class="vrow">${posB(v.pos)}<b class="jp">${rbi(v.word)}</b><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}</div>` : ''}
+        ${(tp.vocab || []).length ? `<h5 style="margin-top:12px">단어</h5><div class="vlist">${tp.vocab.map(v => `<div class="vrow">${posB(v.pos)}<b class="jp tap" data-say="${esc(plain(v.word))}">${rbi(v.word)}</b><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}</div>` : ''}
     </div>` : '';
   app.innerHTML = `<div class="scrollv"><div class="topbar"><div class="logo jp" role="img" aria-label="にほんご">あ</div><div class="tr"><div class="ms"><div><b>${known}/${total}</b><span>외운 단어</span></div><div><b>${acc}</b><span>정답률</span></div><div><b>${phrasesOf(lv).length - unseen}/${phrasesOf(lv).length}</b><span>푼 회화</span></div></div><button class="gear" data-a="settings" aria-label="설정">${ICONS.gear}</button></div></div>
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
@@ -547,7 +549,7 @@ function quiz() {
   const ins = it.kind === 'phrase' ? '일본어로 뭐라고 할까요?' : ps ? '단어의 뜻을 고르세요!' : '일본어로 알맞은 것은?';
   const card = `<div class="qc">${it.pos ? `<span class="cpos">${posB(it.pos)}</span>` : ''}${ps ? `<span class="csay">${sayBtn(ps)}</span>` : `<span class="clv">${it.cat ? esc(it.cat) + ' · ' : ''}${it.level}</span>`}
     <div class="ins">${ins}</div>
-    ${ps ? `<div class="yomi2 jp">${S.furi && toHira(ps) !== plain(it.prompt) ? esc(toHira(ps)) : '&nbsp;'}</div><div class="kanji jp">${esc(plain(it.prompt))}</div><div class="dash"></div>` : `<div class="ko">${esc(it.prompt)}</div>`}</div>`;
+    ${ps ? `<div class="yomi2 jp">${S.furi && toHira(ps) !== plain(it.prompt) ? esc(toHira(ps)) : '&nbsp;'}</div><div class="kanji jp tap" data-say="${esc(ps)}">${esc(plain(it.prompt))}</div><div class="dash"></div>` : `<div class="ko">${esc(it.prompt)}</div>`}</div>`;
   const opts = it.options.map((o, k) => {
     let cls = '', ic = '';
     if (Q.checked) { if (o === it.answer) { cls = 'ok'; ic = `<span class="ic2">${ICONS.ok}</span>`; } else if (o === Q.sel) { cls = 'ng'; ic = `<span class="ic2">${ICONS.ng}</span>`; } }
@@ -557,10 +559,10 @@ function quiz() {
   }).join('');
   // 자세한 해설 (정답 확인 후, 보기 아래)
   const more = Q.checked ? `<div class="more">
-      ${it.speech[it.answer] ? `<h4>정답</h4><div class="ans jp"><span>${rb(it.answer)}</span>${sayBtn(it.speech[it.answer])}</div>` : ''}
+      ${it.speech[it.answer] ? `<h4>정답</h4><div class="ans jp"><span class="tap" data-say="${esc(it.speech[it.answer])}">${rb(it.answer)}</span>${sayBtn(it.speech[it.answer])}</div>` : ''}
       ${it.kind === 'phrase' ? `<p class="jp">${rb(it.ex)}</p>` : ''}
-      ${it.vocab.length ? `<div class="voc"><h4>단어 정리</h4>${it.vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}
-      ${(it.examples || []).length ? `<div class="exs"><h4>예문</h4>${it.examples.map((e, i) => `<div class="exr"><span class="no">${i + 1}</span><div class="ej"><b class="jp">${rb(e.ja)}</b><span>${esc(e.ko)}</span></div>${sayBtn(plain(e.ja))}</div>`).join('')}</div>` : ''}
+      ${it.vocab.length ? `<div class="voc"><h4>단어 정리</h4>${it.vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}
+      ${(it.examples || []).length ? `<div class="exs"><h4>예문</h4>${it.examples.map((e, i) => `<div class="exr"><span class="no">${i + 1}</span><div class="ej"><b class="jp tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</b><span>${esc(e.ko)}</span></div>${sayBtn(plain(e.ja))}</div>`).join('')}</div>` : ''}
     </div>` : '';
   const last = Q.i + 1 >= Q.items.length;
   const fbText = it.kind === 'word' ? `${plain(it.speech[it.answer] ? it.answer : it.prompt)}는 '${plain(it.speech[it.answer] ? (it.notes[it.answer] || '').split(' · ')[0] : it.answer)}'을 뜻해요.` : ((it.notes || {})[it.answer] ? `'${it.notes[it.answer]}'라는 뜻이에요.` : '');

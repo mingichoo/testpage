@@ -19,12 +19,16 @@ def items():
     ph = ph['phrases'] if isinstance(ph, dict) else ph
     out = {TEST: TEST}
     for w in words:
-        out.setdefault(w['kana'], plain(w.get('furigana') or w['kanji']))  # 키=읽기, 녹음=한자 표기(억양 정확)
+        kj = plain(w.get('furigana') or w['kanji'])
+        out.setdefault(w['kana'], kj)  # 키=읽기, 녹음=한자 표기(억양 정확)
+        out.setdefault(kj, kj)          # 해설 단어 탭용
         for e in w.get('examples', []):
             k = plain(e['ja']); out.setdefault(k, k)
     for p in ph:
         for o in p['options']:
             k = plain(o); out.setdefault(k, k)
+        for v in p.get('vocab', []):
+            k = plain(v['word']); out.setdefault(k, k)
     return out
 
 async def rec(sem, key, src):
