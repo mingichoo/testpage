@@ -314,16 +314,35 @@ const SPK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14
 const POSC = { '명사':'#007aff','대명사':'#007aff','동사':'#28a745','い형용사':'#ff9500','な형용사':'#ff9500','부사':'#af52de','조사':'#ff2d55','문형':'#30b0c7','표현':'#30b0c7','인사말':'#30b0c7' };
 const posB = p => p ? `<span class="pos" style="--pc:${POSC[p] || '#8e8e93'}">${esc(p)}</span>` : '';
 const sayBtn = (text, cls = '') => `<button class="say ${cls}" data-say="${esc(text)}" aria-label="발음 듣기">${SPK}</button>`;
-let jaVoice = null;
-function pickVoice() { try { jaVoice = speechSynthesis.getVoices().find(v => /^ja/i.test(v.lang)) || null; } catch (e) {} }
-try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
-function speak(text, btn) {
+let jaVoice = null, curU = null, ttsUnlocked = false, ttsHinted = false;
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function pickVoice() {
   try {
-    speechSynthesis.cancel();
+    const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
+    jaVoice = vs.find(v => /Kyoko|O-?ren|Hattori/i.test(v.name)) || vs.find(v => v.localService) || vs[0] || jaVoice;
+  } catch (e) {}
+}
+try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', pickVoice) : (speechSynthesis.onvoiceschanged = pickVoice); } catch (e) {}
+// iOS: 첫 터치 때 무음 발화로 음성 엔진을 깨워 둔다 (이후 자동 재생도 가능)
+function unlockTTS() {
+  if (ttsUnlocked || !('speechSynthesis' in window)) return;
+  ttsUnlocked = true;
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; speechSynthesis.speak(u); pickVoice(); } catch (e) {}
+}
+['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockTTS, { capture: true, passive: true }));
+function speak(text, btn) {
+  if (!('speechSynthesis' in window)) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); return; }
+  try {
+    pickVoice();
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
+    if (busy) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = .9;
+    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = .9; u.volume = 1;
+    curU = u; // iOS에서 GC로 끊기지 않게 참조 유지
     if (btn) { btn.classList.add('on'); u.onend = u.onerror = () => btn.classList.remove('on'); }
-    speechSynthesis.speak(u);
+    const go = () => { try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) {} };
+    busy ? setTimeout(go, 60) : go(); // cancel 직후 바로 speak하면 iOS가 무시하는 버그 회피
+    if (IOS && !ttsHinted) { ttsHinted = true; try { if (!localStorage.getItem('ttsHint')) { localStorage.setItem('ttsHint', '1'); toast('소리가 안 나면 무음 모드를 꺼 주세요'); } } catch (e) {} }
   } catch (e) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); }
 }
 function toast(msg) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; app.parentElement.appendChild(d); setTimeout(() => d.remove(), 1800); }
@@ -416,6 +435,7 @@ function todayPhrase() {
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:12px;margin-top:2px">소리가 안 나면 무음 모드·볼륨 확인</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -561,6 +581,7 @@ app.addEventListener('click', e => {
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
   else if (a === 'push-copy') { const ta = document.getElementById('pcfg'); try { navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요'), () => { ta.select(); toast('길게 눌러 복사해 주세요'); }); } catch (e) { ta.select(); } }
+  else if (a === 'tts-test') { speak('こんにちは。にほんごの べんきょうを はじめましょう。', b); setTimeout(() => toast(jaVoice ? '일본어 음성: ' + jaVoice.name : '일본어 음성을 찾지 못했어요 (설정 › 손쉬운 사용 › 음성 콘텐츠에서 일본어 음성 추가)'), 300); }
   else if (a === 'push-test') { navigator.serviceWorker.ready.then(r => r.showNotification('알림 테스트', { body: '알림이 잘 켜졌어요! 매일 오전 10시에 만나요.', icon: 'icon-180.png' })).catch(() => toast('테스트 알림을 띄우지 못했어요')); }
   else if (a === 'sheet') { Q.sheet = true; quiz(); }
   else if (a === 'sheet-x') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; Q.sheet = false; quiz(); }
