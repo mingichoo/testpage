@@ -21,3 +21,10 @@ self.addEventListener('notificationclick', e => {
     return self.clients.openWindow(url);
   }));
 });
+
+// 녹음 음성(audio/*.mp3)은 한 번 받으면 기기에 저장 → 다음부터 바로 재생, 오프라인도 가능
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || !/\/audio\/[0-9a-f]+\.mp3$/.test(u.pathname)) return;
+  e.respondWith(caches.open('audio-v2').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
+});

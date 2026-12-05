@@ -331,29 +331,82 @@ function pickVoice() {
 try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', pickVoice) : (speechSynthesis.onvoiceschanged = pickVoice); } catch (e) {}
 // iOS: 첫 터치 때 무음 발화로 음성 엔진을 깨워 둔다 (이후 자동 재생도 가능)
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-// 녹음된 Nanami 음성 (audio/index.json) — <audio> 재생은 아이폰 무음 모드에서도 소리가 남
-let AIDX = {}; const AEL = new Audio(); AEL.preload = 'auto'; let aBtn = null;
+// 녹음된 Nanami 음성 (audio/index.json)
+// Web Audio로 재생: 아이폰 '지금 재생 중' 플레이어가 안 뜨고, 미리 받아둔 소리는 바로 나옴.
+// audioSession 'playback'(iOS 17+)이면 무음 모드에서도 소리가 남. 미지원 기기는 <audio>로 재생.
+let AIDX = {}; let aBtn = null, aSrc = null;
 const SIL = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABQAAAqAAbW1tbW1tbW1tbW1tbW1tbW1tbZKSkpKSkpKSkpKSkpKSkpKSkpKStra2tra2tra2tra2tra2tra2trbb29vb29vb29vb29vb29vb29vb2///////////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUAAAAAAAAAKgvT9A1gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
-try { fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { AIDX = j || {}; }).catch(() => {}); } catch (e) {}
-AEL.onended = AEL.onerror = () => { if (aBtn) { aBtn.classList.remove('on'); aBtn = null; } };
+const AC = window.AudioContext || window.webkitAudioContext;
+const USE_WA = !!AC && (!IOS || !!navigator.audioSession);
+let actx = null; const ABUF = new Map(), ALOAD = new Map();
+const AEL = USE_WA ? null : new Audio();
+if (AEL) { AEL.preload = 'auto'; AEL.onended = AEL.onerror = () => aDone(); }
+function aDone() { if (aBtn) { aBtn.classList.remove('on'); aBtn = null; } }
+try { fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { AIDX = j || {}; prefetchVisible(); }).catch(() => {}); } catch (e) {}
+function getCtx() { if (!actx && AC) { try { actx = new AC(); } catch (e) {} } return actx; }
+function loadBuf(f) {
+  if (ABUF.has(f)) return Promise.resolve(ABUF.get(f));
+  if (ALOAD.has(f)) return ALOAD.get(f);
+  const ctx = getCtx(); if (!ctx) return Promise.reject();
+  const pr = fetch('audio/' + f).then(r => r.arrayBuffer()).then(ab => new Promise((ok, ng) => ctx.decodeAudioData(ab, ok, ng))).then(buf => {
+    ABUF.set(f, buf); ALOAD.delete(f);
+    if (ABUF.size > 80) ABUF.delete(ABUF.keys().next().value); // 메모리 관리
+    return buf;
+  }).catch(e => { ALOAD.delete(f); throw e; });
+  ALOAD.set(f, pr); return pr;
+}
+// 화면에 보이는 일본어 소리를 미리 받아둠 → 누르면 바로 재생
+let pfT = 0;
+function prefetchVisible() {
+  clearTimeout(pfT);
+  pfT = setTimeout(() => {
+    const seen = new Set();
+    document.querySelectorAll('[data-say]').forEach(el => { const f = AIDX[el.dataset.say]; if (f && seen.size < 24) seen.add(f); });
+    seen.forEach(f => { if (USE_WA) { if (getCtx()) loadBuf(f).catch(() => {}); } else fetch('audio/' + f).catch(() => {}); });
+  }, 30);
+}
+try { new MutationObserver(prefetchVisible).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
 function unlockTTS() {
   if (ttsUnlocked) return;
   ttsUnlocked = true;
-  try { AEL.src = SIL; const pr = AEL.play(); if (pr) pr.catch(() => {}); } catch (e) {}
+  if (USE_WA) {
+    try { const c = getCtx(); if (c) { if (c.state !== 'running') c.resume(); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } prefetchVisible(); } catch (e) {}
+  } else {
+    try { AEL.src = SIL; const pr = AEL.play(); if (pr) pr.catch(() => {}); } catch (e) {}
+  }
   try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; speechSynthesis.speak(u); pickVoice(); } } catch (e) {}
 }
 ['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockTTS, { capture: true, passive: true }));
+function playBuf(buf, btn) {
+  const c = getCtx(); if (c.state !== 'running') c.resume();
+  try { if (aSrc) { aSrc.onended = null; aSrc.stop(); } } catch (e) {}
+  aDone();
+  const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination);
+  aBtn = btn || null; if (btn) btn.classList.add('on');
+  s.onended = () => { if (aSrc === s) { aSrc = null; aDone(); } };
+  aSrc = s; s.start(0);
+}
 function speak(text, btn) {
   const f = AIDX[text];
   if (f) {
     try { if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) {}
-    try {
-      if (aBtn) aBtn.classList.remove('on');
-      AEL.pause(); AEL.src = 'audio/' + f; AEL.currentTime = 0;
-      aBtn = btn || null; if (btn) btn.classList.add('on');
-      const pr = AEL.play(); if (pr) pr.catch(() => { if (btn) btn.classList.remove('on'); });
+    if (USE_WA && getCtx()) {
+      const c = getCtx(); if (c.state !== 'running') c.resume(); // 탭 직후 바로 깨움
+      const buf = ABUF.get(f);
+      if (buf) { speak.want = null; playBuf(buf, btn); return; }
+      if (btn) btn.classList.add('on');
+      const want = Symbol(); speak.want = want;
+      loadBuf(f).then(b => { if (speak.want === want) playBuf(b, btn); else if (btn) btn.classList.remove('on'); }).catch(() => { if (btn) btn.classList.remove('on'); });
       return;
-    } catch (e) {}
+    }
+    if (AEL) {
+      try {
+        aDone(); AEL.pause(); AEL.src = 'audio/' + f; AEL.currentTime = 0;
+        aBtn = btn || null; if (btn) btn.classList.add('on');
+        const pr = AEL.play(); if (pr) pr.catch(() => aDone());
+        return;
+      } catch (e) {}
+    }
   }
   if (!('speechSynthesis' in window)) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); return; }
   try {
