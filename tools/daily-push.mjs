@@ -11,17 +11,17 @@ if (!raw) {
 const cfg = JSON.parse(raw);
 const { phrases } = JSON.parse(fs.readFileSync('data/phrases.json', 'utf8'));
 
-// 앱의 '오늘의 회화 표현'과 같은 계산 (한국 날짜 기준)
-const kst = new Date(Date.now() + 9 * 3600 * 1000);
-const day = Math.floor(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) / 864e5);
+// 앱의 '오늘의 회화 표현'과 같은 계산 (한국 시간 오전 10시에 하루가 바뀜, 하루 3개)
+const k = new Date(Date.now() + (9 - 10) * 3600 * 1000);
+const day = Math.floor(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) / 864e5);
 const sorted = phrases.slice().sort((a, b) => (a.id < b.id ? -1 : 1));
-const p = sorted[(day * 37) % sorted.length];
+const N = 3, picks = [];
+for (let i = 0; picks.length < Math.min(N, sorted.length) && i < N * 10; i++) { const p = sorted[((day * N + i) * 37) % sorted.length]; if (!picks.includes(p)) picks.push(p); }
 const plain = s => s.replace(/\[([^|\]]+)\|([^\]]+)\]/g, '$1');
-const meaning = (p.translations || {})[p.answer] || '';
 
 const payload = JSON.stringify({
-  title: `오늘의 회화 표현 · ${p.category ? p.category + ' · ' : ''}${p.level}`,
-  body: `${plain(p.answer)}\n${meaning}`,
+  title: '오늘의 회화 표현 3개',
+  body: picks.map(p => `${plain(p.answer)} — ${(p.translations || {})[p.answer] || ''}`).join('\n'),
   url: './'
 });
 
