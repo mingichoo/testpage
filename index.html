@@ -511,7 +511,8 @@ function wordItem(w, reverse) {
   const ex = `${w.furigana} = ${w.meaning}`, all = [w, ...d], vocab = [{ word: w.furigana, pos: w.pos, meaning: w.meaning }], notes = {};
   if (reverse) { const sp = {}; all.forEach(x => { sp[x.furigana] = x.kana; notes[x.furigana] = `${x.meaning} · ${x.pos}`; }); return { id: 'w-' + w.id, kind: 'word', level: w.level, prompt: w.meaning, sub: '일본어로 알맞은 것은?', options: shuffle(all.map(x => x.furigana)), answer: w.furigana, ex, speech: sp, notes, vocab, examples: w.examples || [] }; }
   all.forEach(x => notes[x.meaning] = `${x.furigana} · ${x.pos}`);
-  return { id: 'w-' + w.id, kind: 'word', level: w.level, prompt: w.furigana, pos: w.pos, sub: '뜻은?', options: shuffle(all.map(x => x.meaning)), answer: w.meaning, ex, speech: { [w.furigana]: w.kana }, notes, vocab, examples: w.examples || [] };
+  const tap = {}; all.forEach(x => tap[x.meaning] = x.kana); // 뜻 보기를 눌러도 그 단어 발음
+  return { id: 'w-' + w.id, kind: 'word', level: w.level, prompt: w.furigana, pos: w.pos, sub: '뜻은?', options: shuffle(all.map(x => x.meaning)), answer: w.meaning, ex, speech: { [w.furigana]: w.kana }, tap, notes, vocab, examples: w.examples || [] };
 }
 const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)); return { id: 'p-' + p.id, kind: 'phrase', level: p.level, prompt: p.situation, cat: p.category, sub: '일본어로 뭐라고 할까요?', options: shuffle(p.options), answer: p.answer, ex: p.explanation, speech: sp, notes: p.translations || {}, vocab: p.vocab || [] }; };
 const quizzes = {
@@ -794,7 +795,7 @@ app.addEventListener('click', e => {
   const lvB = e.target.closest('[data-lv]');
   if (lvB) { S.level = lvB.dataset.lv; store.save(); home(); return; }
   const oB = e.target.closest('[data-o]');
-  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } if (it.speech[o]) speak(it.speech[o]); return; }
+  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o] || (it.tap || {})[o]; if (say) speak(say); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
   if (a === 'home') home();
