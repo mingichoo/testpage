@@ -188,6 +188,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .swb{position:absolute;top:56px;left:50%;padding:6px 14px;border-radius:10px;font-size:20px;font-weight:800;opacity:0;pointer-events:none;border:3px solid}
 .swb.kn{color:var(--green);border-color:var(--green);transform:translateX(-50%) rotate(-8deg)}
 .swb.unk{color:var(--red);border-color:var(--red);transform:translateX(-50%) rotate(8deg)}
+.seg.mini2{margin:0;width:auto;flex:none}.seg.mini2 button{padding:6px 12px;min-height:32px;font-size:14px;white-space:nowrap}
+.vsel{max-width:55%;font:inherit;font-size:15px;padding:6px 8px;border-radius:8px;border:1px solid var(--sep);background:var(--cell);color:inherit}
 .swh{display:flex;justify-content:space-between;align-items:center;margin:16px 20px 0;font-size:16px;font-weight:700}
 .swh .l{color:var(--red)}.swh .r{color:var(--green)}.swh .m{color:var(--sub);font-size:13px;font-weight:500}
 .fcflip{margin-top:6px;min-width:120px;height:46px;padding:0 22px;border-radius:23px;background:light-dark(#e8f1ff,rgba(10,132,255,.18));color:var(--blue);font-size:17px;font-weight:700}
@@ -350,12 +352,19 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 function pickVoice() {
   try {
     const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
-    jaVoice = vs.find(v => /Kyoko|O-?ren|Hattori/i.test(v.name)) || vs.find(v => v.localService) || vs[0] || jaVoice;
+    const want = (typeof S !== 'undefined' && S.voiceName) || '';
+    jaVoice = (want && vs.find(v => v.name === want)) || vs.find(v => /O-?ren|Kyoko|Hattori/i.test(v.name) && /premium|enhanced|고품질|향상/i.test(v.name)) || vs.find(v => /Kyoko|O-?ren|Hattori/i.test(v.name)) || vs.find(v => v.localService) || vs[0] || jaVoice;
   } catch (e) {}
 }
 try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', pickVoice) : (speechSynthesis.onvoiceschanged = pickVoice); } catch (e) {}
 // iOS: 첫 터치 때 무음 발화로 음성 엔진을 깨워 둔다 (이후 자동 재생도 가능)
 // 무음 모드에서도 소리 내기: 재생하는 동안만 'playback', 끝나면 기본(ambient)으로 → 상단 플레이어가 바로 사라지게
+function voiceList() {
+  let vs = []; try { vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang)); } catch (e) {}
+  pickVoice();
+  if (!vs.length) return '<div class="set"><span style="color:var(--sub);font-size:14px">이 기기에 일본어 음성이 없어요. 아이폰 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성 › 일본어에서 받을 수 있어요.</span></div>';
+  return `<div class="set"><span>기기 음성 고르기</span><select class="vsel" aria-label="기기 음성">${vs.map(v => `<option value="${esc(v.name)}" ${jaVoice && jaVoice.name === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div><div class="set"><span style="color:var(--sub);font-size:13px">기기 음성은 무음 모드에서는 소리가 안 날 수 있어요</span></div>`;
+}
 function setSess(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} }
 let sessT = 0;
 function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) { try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} } }, 250); }
@@ -438,7 +447,7 @@ function sfx(ok) {
   } catch (e) {}
 }
 function speak(text, btn) {
-  const f = AIDX[text];
+  const f = S.voice === 'device' ? null : AIDX[text]; // 설정에서 '기기 음성'을 고르면 녹음 대신 기기 음성
   if (f) {
     try { if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) {}
     if (USE_WA && getCtx()) {
@@ -477,7 +486,7 @@ function toast(msg) { const d = document.createElement('div'); d.className = 'to
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const store = (() => {
-  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true };
+  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true, voice: 'rec', voiceName: '' };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem('nihongo') || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem('nihongo', JSON.stringify(s)); } catch (e) {} };
   return { s, save };
@@ -602,7 +611,7 @@ setInterval(() => { const d = todayKey().day; if (d !== todayDay) { todayDay = d
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
-    <div class="hdr">음성</div><div class="grp"><div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>목소리</span><div class="seg mini2"><button class="${S.voice !== 'device' ? 'on' : ''}" data-a="v-rec">Nanami</button><button class="${S.voice === 'device' ? 'on' : ''}" data-a="v-dev">기기 음성</button></div></div>${S.voice === 'device' ? voiceList() : ''}<div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">${S.voice === 'device' ? '기기 음성으로 재생' : 'Nanami 음성 · 무음 모드에서도 재생'}</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -803,6 +812,7 @@ app.addEventListener('click', e => {
   else if (a === 'flash-again') flashStart(true);
   else if (a === 'furi') { S.furi = !S.furi; store.save(); applyFuri(); settings(); }
   else if (a === 'auto') { S.auto = !S.auto; store.save(); settings(); }
+  else if (a === 'v-rec' || a === 'v-dev') { S.voice = a === 'v-dev' ? 'device' : 'rec'; store.save(); settings(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); }
   else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
   else if (a === 'loud') { S.loud = S.loud === false; setSess(S.loud ? 'playback' : 'auto'); store.save(); settings(); }
   else if (a === 'settings') settings();
@@ -838,6 +848,7 @@ app.addEventListener('click', e => {
   }
 });
 
+app.addEventListener('change', e => { const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
 home();
 })();
 </script>
