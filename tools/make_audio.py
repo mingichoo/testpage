@@ -9,7 +9,9 @@ VOICE, RATE = 'ja-JP-NanamiNeural', '-10%'
 RX = re.compile(r'\[([^|\]]+)\|[^\]]+\]')
 plain = lambda s: RX.sub(r'\1', s)
 VER = 'v2'  # 바꾸면 전체 재녹음 (v2: 앞뒤 무음 제거)
-fname = lambda key: hashlib.sha1((VER + key).encode()).hexdigest()[:12] + '.mp3'
+# 파일명 = 키 + 녹음 원문 → 원문(읽기)을 고치면 그 파일만 자동 재녹음
+fname = lambda key, src: hashlib.sha1((VER + key + '\x00' + src).encode()).hexdigest()[:12] + '.mp3'
+kana = lambda s: RX.sub(lambda m: m.group(0).split('|')[1][:-1], s)  # [漢字|かな] → かな
 TEST = 'こんにちは。にほんごの べんきょうを はじめましょう。'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADIR = os.path.join(ROOT, 'audio')
@@ -20,21 +22,22 @@ def items():
     ph = ph['phrases'] if isinstance(ph, dict) else ph
     out = {TEST: TEST}
     for w in words:
+        # 단어는 한자만 주면 음독으로 잘못 읽는 경우가 있어(次→じ) 읽기(かな)로 녹음
         kj = plain(w.get('furigana') or w['kanji'])
-        out.setdefault(w['kana'], kj)  # 키=읽기, 녹음=한자 표기(억양 정확)
-        out.setdefault(kj, kj)          # 해설 단어 탭용
+        out[w['kana']] = w['kana']
+        out[kj] = w['kana']             # 해설 단어 탭용
         for e in w.get('examples', []):
             k = plain(e['ja']); out.setdefault(k, k)
     for p in ph:
         for o in p['options']:
             k = plain(o); out.setdefault(k, k)
         for v in p.get('vocab', []):
-            k = plain(v['word']); out.setdefault(k, k)
+            k = plain(v['word']); out[k] = kana(v['word'])
     return out
 
 async def rec(sem, key, src):
     import edge_tts
-    path = os.path.join(ADIR, fname(key))
+    path = os.path.join(ADIR, fname(key, src))
     async with sem:
         for t in range(4):
             try:
@@ -55,11 +58,11 @@ async def rec(sem, key, src):
 async def main():
     os.makedirs(ADIR, exist_ok=True)
     todo = items()
-    need = {k: v for k, v in todo.items() if not os.path.exists(os.path.join(ADIR, fname(k)))}
+    need = {k: v for k, v in todo.items() if not os.path.exists(os.path.join(ADIR, fname(k, v)))}
     print(f'{len(todo)} clips, {len(need)} to record')
     sem = asyncio.Semaphore(4)
     await asyncio.gather(*(rec(sem, k, v) for k, v in need.items()))
-    idx = {k: fname(k) for k in sorted(todo) if os.path.exists(os.path.join(ADIR, fname(k)))}
+    idx = {k: fname(k, todo[k]) for k in sorted(todo) if os.path.exists(os.path.join(ADIR, fname(k, todo[k])))}
     keep = set(idx.values())
     for f in os.listdir(ADIR):  # 더 이상 안 쓰는 옛 파일 정리
         if f.endswith('.mp3') and f not in keep: os.remove(os.path.join(ADIR, f))
