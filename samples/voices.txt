@@ -1,2 +1,0 @@
-ja-JP-KeitaNeural                 Male      General                Friendly, Positive
-ja-JP-NanamiNeural                Female    General                Friendly, Positive

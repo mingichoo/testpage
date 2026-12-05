@@ -327,13 +327,30 @@ function pickVoice() {
 try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', pickVoice) : (speechSynthesis.onvoiceschanged = pickVoice); } catch (e) {}
 // iOS: 첫 터치 때 무음 발화로 음성 엔진을 깨워 둔다 (이후 자동 재생도 가능)
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+// 녹음된 Nanami 음성 (audio/index.json) — <audio> 재생은 아이폰 무음 모드에서도 소리가 남
+let AIDX = {}; const AEL = new Audio(); AEL.preload = 'auto'; let aBtn = null;
+const SIL = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABQAAAqAAbW1tbW1tbW1tbW1tbW1tbW1tbZKSkpKSkpKSkpKSkpKSkpKSkpKStra2tra2tra2tra2tra2tra2trbb29vb29vb29vb29vb29vb29vb2///////////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUAAAAAAAAAKgvT9A1gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+try { fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { AIDX = j || {}; }).catch(() => {}); } catch (e) {}
+AEL.onended = AEL.onerror = () => { if (aBtn) { aBtn.classList.remove('on'); aBtn = null; } };
 function unlockTTS() {
-  if (ttsUnlocked || !('speechSynthesis' in window)) return;
+  if (ttsUnlocked) return;
   ttsUnlocked = true;
-  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; speechSynthesis.speak(u); pickVoice(); } catch (e) {}
+  try { AEL.src = SIL; const pr = AEL.play(); if (pr) pr.catch(() => {}); } catch (e) {}
+  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; speechSynthesis.speak(u); pickVoice(); } } catch (e) {}
 }
 ['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockTTS, { capture: true, passive: true }));
 function speak(text, btn) {
+  const f = AIDX[text];
+  if (f) {
+    try { if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) {}
+    try {
+      if (aBtn) aBtn.classList.remove('on');
+      AEL.pause(); AEL.src = 'audio/' + f; AEL.currentTime = 0;
+      aBtn = btn || null; if (btn) btn.classList.add('on');
+      const pr = AEL.play(); if (pr) pr.catch(() => { if (btn) btn.classList.remove('on'); });
+      return;
+    } catch (e) {}
+  }
   if (!('speechSynthesis' in window)) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); return; }
   try {
     pickVoice();
@@ -345,7 +362,7 @@ function speak(text, btn) {
     if (btn) { btn.classList.add('on'); u.onend = u.onerror = () => btn.classList.remove('on'); }
     const go = () => { try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) {} };
     busy ? setTimeout(go, 60) : go(); // cancel 직후 바로 speak하면 iOS가 무시하는 버그 회피
-    if (IOS && !ttsHinted) { ttsHinted = true; try { if (!localStorage.getItem('ttsHint')) { localStorage.setItem('ttsHint', '1'); toast('소리가 안 나면 무음 모드를 꺼 주세요'); } } catch (e) {} }
+    if (IOS && !ttsHinted && Object.keys(AIDX).length === 0) { ttsHinted = true; try { if (!localStorage.getItem('ttsHint')) { localStorage.setItem('ttsHint', '1'); toast('소리가 안 나면 무음 모드를 꺼 주세요'); } } catch (e) {} }
   } catch (e) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); }
 }
 function toast(msg) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; app.parentElement.appendChild(d); setTimeout(() => d.remove(), 1800); }
@@ -438,7 +455,7 @@ function todayPhrase() {
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
-    <div class="hdr">음성</div><div class="grp"><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:12px;margin-top:2px">소리가 안 나면 무음 모드·볼륨 확인</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:12px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -584,7 +601,7 @@ app.addEventListener('click', e => {
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
   else if (a === 'push-copy') { const ta = document.getElementById('pcfg'); try { navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요'), () => { ta.select(); toast('길게 눌러 복사해 주세요'); }); } catch (e) { ta.select(); } }
-  else if (a === 'tts-test') { speak('こんにちは。にほんごの べんきょうを はじめましょう。', b); setTimeout(() => toast(jaVoice ? '일본어 음성: ' + jaVoice.name : '일본어 음성을 찾지 못했어요 (설정 › 손쉬운 사용 › 음성 콘텐츠에서 일본어 음성 추가)'), 300); }
+  else if (a === 'tts-test') { speak('こんにちは。にほんごの べんきょうを はじめましょう。', b); if (!AIDX['こんにちは。にほんごの べんきょうを はじめましょう。']) setTimeout(() => toast('녹음 음성을 아직 불러오지 못해 기본 음성으로 재생해요'), 300); }
   else if (a === 'push-test') { navigator.serviceWorker.ready.then(r => r.showNotification('알림 테스트', { body: '알림이 잘 켜졌어요! 매일 오전 10시에 만나요.', icon: 'icon-180.png' })).catch(() => toast('테스트 알림을 띄우지 못했어요')); }
   else if (a === 'sheet') { Q.sheet = true; quiz(); }
   else if (a === 'sheet-x') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; Q.sheet = false; quiz(); }

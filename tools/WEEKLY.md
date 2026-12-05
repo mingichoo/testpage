@@ -61,3 +61,8 @@
 1. `phrases.json`의 `version`을 1 올린다 (iOS 앱이 이 숫자로 새 문제를 알아챔)
 2. `python3 tools/validate.py` → `OK`가 나올 때까지 고친다
 3. 커밋 메시지: `주간 업데이트 vN: 회화 30 · 단어 50 추가` 후 main에 push
+
+
+## 음성 파일
+- data/*.json 을 push 하면 GitHub Actions(tts-build)가 새 단어·문장만 Nanami 음성(ja-JP-NanamiNeural, -10%)으로 녹음해 audio/ 에 자동 커밋한다. 직접 녹음할 필요 없음.
+- push 전에 `git pull --rebase` 로 음성 커밋을 받아온 뒤 push 할 것.
