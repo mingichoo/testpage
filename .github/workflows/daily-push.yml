@@ -1,0 +1,20 @@
+name: 매일 오늘의 회화 표현 알림
+
+on:
+  schedule:
+    # 매일 오전 10시 (한국 시간) = 01:00 UTC. GitHub 사정으로 몇 분~수십 분 늦을 수 있어요
+    - cron: '0 1 * * *'
+  workflow_dispatch: {}   # Actions 탭에서 'Run workflow'로 바로 보내 보기
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save web-push@3.6.7
+      - run: node tools/daily-push.mjs
+        env:
+          PUSH_CONFIG: ${{ secrets.PUSH_CONFIG }}
