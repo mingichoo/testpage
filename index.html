@@ -804,7 +804,7 @@ app.addEventListener('click', e => {
   const lvB = e.target.closest('[data-lv]');
   if (lvB) { S.level = lvB.dataset.lv; store.save(); home(); return; }
   const oB = e.target.closest('[data-o]');
-  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o] || (it.tap || {})[o]; if (say) speak(say); return; }
+  if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o] || (it.tap || {})[o]; if (say && (it.kind !== 'word' || Q.checked)) speak(say); return; } // 단어 퀴즈는 정답 확인 후에만 발음
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
   if (a === 'home') home();
