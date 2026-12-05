@@ -187,6 +187,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .qh{flex:none;display:flex;align-items:center;justify-content:center;position:relative;height:50px}
 .qh .x{position:absolute;left:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--sub)}
 .qh .x svg{width:24px;height:24px}
+.qh .pv{position:absolute;right:8px;height:44px;padding:0 10px;color:var(--blue);font-size:16px;font-weight:600}
 .pill{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;background:linear-gradient(135deg,#6f9cff,#4f7ae0);color:#fff;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .pill small{font-weight:500;opacity:.85;font-size:15px}
 .pill svg{width:18px;height:18px}
@@ -532,11 +533,21 @@ function setKnown(id, yes) { S.known = S.known.filter(x => x !== id); if (yes) S
 
 /* ---------- 퀴즈 ---------- */
 let Q = {};
-function quizStart(type, title) {
-  Q = { type, title, items: quizzes[type](S.level), i: 0, sel: null, checked: false, right: 0 };
+// 풀던 퀴즈 저장 → 나갔다 들어와도 이어서
+const qKey = t => 'nihongo.quiz.' + t;
+function qSave() { try { if (Q.items && Q.i < Q.items.length) localStorage.setItem(qKey(Q.title), JSON.stringify({ type: Q.type, title: Q.title, items: Q.items, i: Q.i, sel: Q.sel, checked: Q.checked, right: Q.right, ans: Q.ans })); else localStorage.removeItem(qKey(Q.title)); } catch (e) {} }
+function quizStart(type, title, fresh) {
+  let saved = null;
+  if (!fresh) { try { saved = JSON.parse(localStorage.getItem(qKey(title)) || 'null'); } catch (e) {} }
+  if (saved && saved.items && saved.items.length && saved.i < saved.items.length) {
+    Q = Object.assign(saved, { sheet: false, said: saved.checked ? saved.i : -1, ans: saved.ans || {} });
+    quiz(); toast(`${Q.i + 1}번 문제부터 이어서 풀어요`); return;
+  }
+  Q = { type, title, items: quizzes[type](S.level), i: 0, sel: null, checked: false, right: 0, ans: {} };
   quiz();
 }
 function quiz() {
+  qSave();
   const it = Q.items[Q.i];
   if (!Q.items.length) { app.innerHTML = nav(Q.title) + '<div class="done"><p>풀 문제가 없어요</p></div>'; return; }
   if (!it) {
@@ -570,7 +581,7 @@ function quiz() {
     ? `<div class="fb ${good ? 'ok' : 'ng'}"><div class="frow"><div class="ft"><span class="ic2">${good ? ICONS.ok : ICONS.ng}</span>${good ? '정답이에요!' : '틀렸어요!'}</div><button class="mbtn" data-a="sheet">해설 보기</button></div><div class="fe">${esc(fbText)}</div><button class="pbtn" data-a="next">${last ? '결과 보기' : '다음'}</button></div>`
     : `<div class="fb"><button class="pbtn" data-a="next" ${Q.sel === null ? 'disabled' : ''}>정답 확인</button></div>`;
   if (ps && !Q.checked && Q.said !== Q.i) { Q.said = Q.i; speak(ps); }
-  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span></div>
+  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span>${Q.i > 0 ? '<button class="pv" data-a="prev" aria-label="이전 문제">‹ 이전</button>' : ''}</div>
     <div class="qbar"><i style="width:${(Q.i + (Q.checked ? 1 : 0)) / Q.items.length * 100}%"></i></div>
     <div class="scrollv qbody">${card}<div class="qo">${opts}</div></div>${foot}${Q.sheet && Q.checked ? `<div class="sheet" data-a="sheet-x"><div class="sh" data-stop="1"><div class="shh"><b>해설</b><button class="say" data-a="sheet-x" aria-label="닫기">${ICONS.x}</button></div>${more}</div></div>` : ''}`;
 }
@@ -582,6 +593,7 @@ function check() {
   if (ok) S.stats[it.level + '.correct'] = (S.stats[it.level + '.correct'] || 0) + 1;
   if (it.kind === 'phrase') { const pid = it.id.slice(2); if (!S.seen.includes(pid)) S.seen.push(pid); }
   store.save();
+  Q.ans[Q.i] = Q.sel;
   Q.checked = true; quiz();
   if (S.auto && it.speech[it.answer]) speak(it.speech[it.answer]);
 }
@@ -615,8 +627,9 @@ app.addEventListener('click', e => {
   else if (a === 'q-word') quizStart('word', lvName(S.level) + ' 단어 퀴즈');
   else if (a === 'q-phrase') quizStart('phrase', lvName(S.level) + ' 회화 표현');
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
-  else if (a === 'q-again') quizStart(Q.type, Q.title);
-  else if (a === 'next') { if (Q.checked) { Q.i++; Q.sel = null; Q.checked = false; Q.sheet = false; quiz(); } else if (Q.sel !== null) check(); }
+  else if (a === 'q-again') quizStart(Q.type, Q.title, true);
+  else if (a === 'next') { if (Q.checked) { Q.i++; const p = Q.ans[Q.i]; Q.sel = p === undefined ? null : p; Q.checked = p !== undefined; Q.sheet = false; quiz(); } else if (Q.sel !== null) check(); }
+  else if (a === 'prev') { if (Q.i > 0) { Q.i--; Q.sel = Q.ans[Q.i] === undefined ? null : Q.ans[Q.i]; Q.checked = Q.ans[Q.i] !== undefined; Q.sheet = false; Q.said = Q.i; quiz(); } }
   else if (a === 'reset') {
     const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div><p>모든 학습 기록을 지울까요?</p><nav><button data-m="no">취소</button><button data-m="yes">초기화</button></nav></div>';
