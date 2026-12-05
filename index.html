@@ -122,6 +122,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tc-top span{color:var(--sub);margin-left:6px}
 .tc-lv{font-size:11px;font-weight:700;color:var(--blue);background:light-dark(#fff,rgba(255,255,255,.08));padding:3px 9px;border-radius:10px}
 .tc-main{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px}
+.tc .say.big{width:58px;height:58px;background:light-dark(#fff,rgba(255,255,255,.1));box-shadow:0 2px 8px rgba(0,80,200,.15)}
+.tc .say.big svg{width:30px;height:30px}
 .tc-jp{font-size:22px;font-weight:700;line-height:1.35;padding-top:6px}
 .tc-ko{font-size:16px;font-weight:600;margin-top:2px}
 .tc-ctx{font-size:13px;color:var(--sub);margin-top:2px}
@@ -324,6 +326,7 @@ function pickVoice() {
 }
 try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener('voiceschanged', pickVoice) : (speechSynthesis.onvoiceschanged = pickVoice); } catch (e) {}
 // iOS: 첫 터치 때 무음 발화로 음성 엔진을 깨워 둔다 (이후 자동 재생도 가능)
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 function unlockTTS() {
   if (ttsUnlocked || !('speechSynthesis' in window)) return;
   ttsUnlocked = true;
@@ -337,7 +340,7 @@ function speak(text, btn) {
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     if (busy) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = .9; u.volume = 1;
+    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = IOS ? .8 : .75; u.volume = 1;
     curU = u; // iOS에서 GC로 끊기지 않게 참조 유지
     if (btn) { btn.classList.add('on'); u.onend = u.onerror = () => btn.classList.remove('on'); }
     const go = () => { try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) {} };
@@ -406,7 +409,7 @@ function home() {
   const now = new Date(), ctx = tp ? tp.situation.replace(/"[^"]*"/g, '').trim() : '';
   const today = tp ? `<div class="tc ${todayOpen ? 'open' : ''}">
       <div class="tc-top"><div><b>오늘의 회화 표현</b><span>${now.getMonth() + 1}월 ${now.getDate()}일</span></div><span class="tc-lv">${tp.category ? esc(tp.category) + ' · ' : ''}${tp.level}</span></div>
-      <div class="tc-main"><div class="tc-jp jp">${rb(tp.answer)}</div>${sayBtn(plain(tp.answer))}</div>
+      <div class="tc-main"><div class="tc-jp jp">${rb(tp.answer)}</div>${sayBtn(plain(tp.answer), 'big')}</div>
       <div class="tc-ko">${esc((tp.translations || {})[tp.answer] || '')}</div>
       ${ctx ? `<div class="tc-ctx">${esc(ctx)}</div>` : ''}
       <button class="tc-more" data-a="today"><span>해설 · 단어</span><i>›</i></button>
