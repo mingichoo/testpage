@@ -333,7 +333,7 @@ try { pickVoice(); speechSynthesis.addEventListener ? speechSynthesis.addEventLi
 // 무음 모드에서도 소리 내기: 재생하는 동안만 'playback', 끝나면 기본(ambient)으로 → 상단 플레이어가 바로 사라지게
 function setSess(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} }
 let sessT = 0;
-function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) { setSess('auto'); try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} } }, 250); }
+function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) { try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} } }, 250); }
 // 녹음된 Nanami 음성 (audio/index.json)
 // Web Audio로 재생: 아이폰 '지금 재생 중' 플레이어가 안 뜨고, 미리 받아둔 소리는 바로 나옴.
 // audioSession 'playback'(iOS 17+)이면 무음 모드에서도 소리가 남. 미지원 기기는 <audio>로 재생.
@@ -372,6 +372,7 @@ try { new MutationObserver(prefetchVisible).observe(document.body, { childList: 
 function unlockTTS() {
   if (ttsUnlocked) return;
   ttsUnlocked = true;
+  setSess(S.loud === false ? 'auto' : 'playback');
   if (USE_WA) {
     try { const c = getCtx(); if (c) { if (c.state !== 'running') c.resume(); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } prefetchVisible(); } catch (e) {}
   } else {
@@ -456,6 +457,7 @@ const store = (() => {
   return { s, save };
 })();
 const S = store.s;
+setSess(S.loud === false ? 'auto' : 'playback'); // 무음 모드에서도 소리 (재생 전에 미리 지정해야 적용됨)
 
 const ICONS = {
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>',
@@ -536,7 +538,7 @@ function todayPhrase() {
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
-    <div class="hdr">음성</div><div class="grp"><div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 재생 중 상단에 플레이어 표시가 잠깐 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">Nanami 음성 · 무음 모드에서도 재생</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -691,7 +693,7 @@ app.addEventListener('click', e => {
   else if (a === 'furi') { S.furi = !S.furi; store.save(); applyFuri(); settings(); }
   else if (a === 'auto') { S.auto = !S.auto; store.save(); settings(); }
   else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
-  else if (a === 'loud') { S.loud = S.loud === false; store.save(); settings(); }
+  else if (a === 'loud') { S.loud = S.loud === false; setSess(S.loud ? 'playback' : 'auto'); store.save(); settings(); }
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
   else if (a === 'push-copy') { const ta = document.getElementById('pcfg'); try { navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요'), () => { ta.select(); toast('길게 눌러 복사해 주세요'); }); } catch (e) { ta.select(); } }
