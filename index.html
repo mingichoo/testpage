@@ -131,6 +131,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tc-ko{font-size:16px;font-weight:600;margin-top:2px}
 .tc-ctx{font-size:14px;color:var(--sub);margin-top:2px}
 .tc-more{width:100%;padding:0;display:flex;justify-content:space-between;align-items:center;border-top:1px solid light-dark(rgba(0,0,0,.08),rgba(255,255,255,.1));margin-top:12px;min-height:40px;font-size:14px;color:var(--blue);font-weight:600}
+.row .tx .qprog{display:inline;font-style:normal;color:var(--blue);font-weight:600;font-size:inherit}
 .tc-more i{font-style:normal;transition:transform .2s}
 .tcs{display:flex;overflow-x:auto;overflow-y:hidden;transition:height .25s ease;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -16px;align-items:flex-start;overscroll-behavior-x:contain}
 .tcs::-webkit-scrollbar{display:none}
@@ -209,6 +210,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .qh{flex:none;display:flex;align-items:center;justify-content:center;position:relative;height:50px}
 .qh .x{position:absolute;left:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--sub)}
 .qh .x svg{width:24px;height:24px}
+.qh .rs{position:absolute;left:54px;height:44px;padding:0 8px;color:var(--sub);font-size:15px;font-weight:600}
 .qh .pv{position:absolute;right:8px;height:44px;padding:0 10px;color:var(--blue);font-size:16px;font-weight:600}
 .pill{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;background:linear-gradient(135deg,#6f9cff,#4f7ae0);color:#fff;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .pill small{font-weight:500;opacity:.85;font-size:15px}
@@ -310,6 +312,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .modal nav{display:flex;border-top:1px solid var(--sep)}
 .modal nav button{flex:1;min-height:44px;color:var(--blue);font-size:17px}
 .modal nav button+button{border-left:1px solid var(--sep);color:var(--red);font-weight:600}
+.modal nav button.mgo{color:var(--blue);font-weight:700}
 </style>
 
 <script>
@@ -530,6 +533,7 @@ function home() {
   const lv = S.level, total = wordsOf(lv).length, known = wordsOf(lv).filter(w => S.known.includes(w.id)).length;
   const unseen = phrasesOf(lv).filter(p => !S.seen.includes(p.id)).length;
   const ls = lv === '전체' ? TEST : [lv], t = ls.reduce((a, l) => a + (S.stats[l + '.total'] || 0), 0), c = ls.reduce((a, l) => a + (S.stats[l + '.correct'] || 0), 0), acc = t ? Math.round(c / t * 100) + '%' : '-';
+  const qProg = t => { try { const v = JSON.parse(localStorage.getItem(qKey(t)) || 'null'); return v && v.i < v.items.length && (v.i > 0 || v.checked) ? ` · <i class="qprog">풀던 중 ${v.i + 1}/${v.items.length}</i>` : ''; } catch (e) { return ''; } };
   const row = (a, ic, col, title, sub, dis) => `<button class="row" data-a="${a}" ${dis ? 'disabled' : ''}><span class="ic" style="background:${col}">${ICONS[ic]}</span><span class="tx"><b>${title}</b><span>${sub}</span></span><span class="chev">›</span></button>`;
   const tps = todayPhrases(), td = todayDate();
   const tItem = (tp, k) => {
@@ -552,9 +556,9 @@ function home() {
   app.innerHTML = `<div class="scrollv"><div class="topbar"><div class="logo jp" role="img" aria-label="にほんご">あ</div><div class="tr"><div class="ms"><div><b>${known}/${total}</b><span>외운 단어</span></div><div><b>${acc}</b><span>정답률</span></div><div><b>${phrasesOf(lv).length - unseen}/${phrasesOf(lv).length}</b><span>푼 회화</span></div></div><button class="gear" data-a="settings" aria-label="설정">${ICONS.gear}</button></div></div>
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
     ${today}
-    <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제')}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개`)}${row('q-night', 'bubble', 'var(--purple, #af52de)', '술자리 · 바 · 클럽 회화', `현지인과 친해지는 표현 ${PHRASES.filter(p => NIGHT.includes(p.category)).length}개 · 전 레벨`)}</div>
-    <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개`, !S.wrong.length)}</div>
+    <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}</div>
+    <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개` + qProg('오답노트'), !S.wrong.length)}</div>
   </div>`;
   setupToday();
 }
@@ -715,9 +719,16 @@ function qSave() { try { if (Q.items && Q.i < Q.items.length) localStorage.setIt
 function quizStart(type, title, fresh) {
   let saved = null;
   if (!fresh) { try { saved = JSON.parse(localStorage.getItem(qKey(title)) || 'null'); } catch (e) {} }
-  if (saved && saved.items && saved.items.length && saved.i < saved.items.length) {
-    Q = Object.assign(saved, { sheet: false, said: saved.checked ? saved.i : -1, ans: saved.ans || {} });
-    quiz(); toast(`${Q.i + 1}번 문제부터 이어서 풀어요`); return;
+  if (saved && saved.items && saved.items.length && saved.i < saved.items.length && (saved.i > 0 || saved.checked)) {
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div><p>풀던 퀴즈가 있어요<small style="display:block;font-weight:500;color:var(--sub);margin-top:6px">${esc(title)} · ${saved.i + 1} / ${saved.items.length}번</small></p><nav><button data-m="new">새로 풀기</button><button data-m="go" class="mgo">이어서 풀기</button></nav></div>`;
+    m.addEventListener('click', ev => {
+      const k = ev.target.closest('[data-m]'); if (!k) { if (ev.target === m) m.remove(); return; }
+      m.remove();
+      if (k.dataset.m === 'go') { Q = Object.assign(saved, { sheet: false, said: saved.checked ? saved.i : -1, ans: saved.ans || {} }); quiz(); }
+      else quizStart(type, title, true);
+    });
+    app.parentElement.appendChild(m); return;
   }
   Q = { type, title, items: quizzes[type](S.level), i: 0, sel: null, checked: false, right: 0, ans: {} };
   quiz();
@@ -757,7 +768,7 @@ function quiz() {
     ? `<div class="fb ${good ? 'ok' : 'ng'}"><div class="frow"><div class="ft"><span class="ic2">${good ? ICONS.ok : ICONS.ng}</span>${good ? '정답이에요!' : '틀렸어요!'}</div><button class="mbtn" data-a="sheet">해설 보기</button></div><div class="fe">${esc(fbText)}</div><button class="pbtn" data-a="next">${last ? '결과 보기' : '다음'}</button></div>`
     : `<div class="fb"><button class="pbtn" data-a="next" ${Q.sel === null ? 'disabled' : ''}>정답 확인</button></div>`;
   if (ps && !Q.checked && Q.said !== Q.i) { Q.said = Q.i; speak(ps); }
-  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span>${Q.i > 0 ? '<button class="pv" data-a="prev" aria-label="이전 문제">‹ 이전</button>' : ''}</div>
+  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><button class="rs" data-a="q-restart" aria-label="새로 풀기">새로</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span>${Q.i > 0 ? '<button class="pv" data-a="prev" aria-label="이전 문제">‹ 이전</button>' : ''}</div>
     <div class="qbar"><i style="width:${(Q.i + (Q.checked ? 1 : 0)) / Q.items.length * 100}%"></i></div>
     <div class="scrollv qbody">${card}<div class="qo">${opts}</div></div>${foot}${Q.sheet && Q.checked ? `<div class="sheet" data-a="sheet-x"><div class="sh" data-stop="1"><div class="shh"><b>해설</b><button class="say" data-a="sheet-x" aria-label="닫기">${ICONS.x}</button></div>${more}</div></div>` : ''}`;
 }
@@ -810,6 +821,12 @@ app.addEventListener('click', e => {
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
   else if (a === 'q-night') quizStart('night', '술자리 · 바 · 클럽 회화');
   else if (a === 'q-again') quizStart(Q.type, Q.title, true);
+  else if (a === 'q-restart') {
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div><p>지금 퀴즈를 그만두고<br>새 문제로 다시 풀까요?</p><nav><button data-m="no">취소</button><button data-m="yes" class="mgo">새로 풀기</button></nav></div>';
+    m.addEventListener('click', ev => { const k = ev.target.closest('[data-m]'); if (!k) return; m.remove(); if (k.dataset.m === 'yes') quizStart(Q.type, Q.title, true); });
+    app.parentElement.appendChild(m);
+  }
   else if (a === 'next') { if (Q.checked) { Q.i++; const p = Q.ans[Q.i]; Q.sel = p === undefined ? null : p; Q.checked = p !== undefined; Q.sheet = false; quiz(); } else if (Q.sel !== null) check(); }
   else if (a === 'prev') { if (Q.i > 0) { Q.i--; Q.sel = Q.ans[Q.i] === undefined ? null : Q.ans[Q.i]; Q.checked = Q.ans[Q.i] !== undefined; Q.sheet = false; Q.said = Q.i; quiz(); } }
   else if (a === 'reset') {
