@@ -183,6 +183,12 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 @keyframes pop{from{transform:scale(.96);opacity:.6}to{transform:none;opacity:1}}
 .fc{position:relative}.fc .k{font-size:52px;font-weight:700;line-height:1.15}.fc .k .rt{font-size:20px;margin-bottom:6px}
 .fcsay{width:64px;height:64px;margin-top:2px}.fcsay svg{width:36px;height:36px}
+.fc{touch-action:pan-y;user-select:none;-webkit-user-select:none;will-change:transform}
+.swb{position:absolute;top:56px;left:50%;padding:6px 14px;border-radius:10px;font-size:20px;font-weight:800;opacity:0;pointer-events:none;border:3px solid}
+.swb.kn{color:var(--green);border-color:var(--green);transform:translateX(-50%) rotate(-8deg)}
+.swb.unk{color:var(--red);border-color:var(--red);transform:translateX(-50%) rotate(8deg)}
+.swh{display:flex;justify-content:space-between;align-items:center;margin:16px 20px 0;font-size:16px;font-weight:700}
+.swh .l{color:var(--red)}.swh .r{color:var(--green)}.swh .m{color:var(--sub);font-size:13px;font-weight:500}
 .fcflip{margin-top:6px;min-width:120px;height:46px;padding:0 22px;border-radius:23px;background:light-dark(#e8f1ff,rgba(10,132,255,.18));color:var(--blue);font-size:17px;font-weight:700}
 .fc.on{box-shadow:0 0 0 3px light-dark(rgba(0,122,255,.25),rgba(10,132,255,.35))}
 .fcpos{position:absolute;top:16px;left:16px;height:26px;display:flex;align-items:center;pointer-events:none}
@@ -656,6 +662,33 @@ function flashRound() {
   toast(`${F.round || 1}바퀴 완료 · ${F.cards.length}개 중 ${F.knew}개 외움 · 다시 섞었어요`);
   F.round = (F.round || 1) + 1; F.cards = cards; F.i = 0; F.knew = 0; F.marks = {};
 }
+// 카드 스와이프: 오른쪽 = 외웠어요, 왼쪽 = 몰라요
+function flashMark(kn) { const c = F.cards[F.i]; if (!c) return; setKnown(c.id, kn); F.marks = F.marks || {}; F.marks[c.id] = kn; F.knew = Object.values(F.marks).filter(Boolean).length; F.i++; F.flip = false; if (F.i >= F.cards.length) flashRound(); flash(); autoSay(); }
+function attachSwipe() {
+  const el = app.querySelector('.fc'); if (!el) return;
+  const badge = document.createElement('div'); badge.className = 'swb'; el.appendChild(badge);
+  let x0 = 0, y0 = 0, dx = 0, on = false, horiz = null;
+  const set = (x, t) => { el.style.transition = t || 'none'; el.style.transform = x ? `translateX(${x}px) rotate(${x / 18}deg)` : '';
+    const r = Math.min(1, Math.abs(x) / 90); badge.textContent = x > 0 ? '외웠어요' : '몰라요'; badge.className = 'swb ' + (x > 0 ? 'kn' : 'unk'); badge.style.opacity = r; };
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; on = true; horiz = null; F.dragged = false; }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!on) return; const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+    if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
+    if (!horiz) return; e.preventDefault(); dx = mx; F.dragged = true; set(dx);
+  }, { passive: false });
+  const end = () => {
+    if (!on) return; on = false; if (!horiz) return;
+    if (Math.abs(dx) > 90) { const kn = dx > 0; set((kn ? 1 : -1) * (innerWidth + 100), 'transform .22s ease-in'); setTimeout(() => flashMark(kn), 200); }
+    else set(0, 'transform .2s ease');
+    setTimeout(() => { F.dragged = false; }, 50);
+  };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  // 마우스(컴퓨터)용
+  el.addEventListener('mousedown', e => { x0 = e.clientX; dx = 0; on = true; horiz = true; F.dragged = false;
+    const mv = ev => { dx = ev.clientX - x0; if (Math.abs(dx) > 8) { F.dragged = true; set(dx); } };
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); if (F.dragged) end(); else on = false; };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up); });
+}
 function flash() {
   const c = F.cards[F.i];
   let body;
@@ -664,8 +697,9 @@ function flash() {
   else body = `<div class="count">${F.i > 0 ? '<button class="fprev" data-a="fprev" aria-label="이전 단어">‹ 이전</button>' : ''}${F.round > 1 ? F.round + '바퀴째 · ' : ''}${F.i + 1} / ${F.cards.length}</div>
     <div class="fc ${F.flip ? 'flip' : ''}" data-say="${esc(c.kana)}" role="button" tabindex="0" aria-label="발음 듣기"><span class="fcpos">${posB(c.pos)}</span><span class="k jp">${rb(c.furigana)}</span>
     ${F.flip ? `<span class="m">${esc(c.meaning)}</span>${c.examples && c.examples[0] ? `<div class="fcex jp tap" data-say="${esc(plain(c.examples[0].ja))}">${rb(c.examples[0].ja)}<span class="ko">${esc(c.examples[0].ko)}</span></div>` : ''}` : '<span class="h">탭하면 발음을 들려줘요</span>'}<button class="fcflip" data-a="flip" aria-label="${F.flip ? '뜻 숨기기' : '뜻 보기'}">${F.flip ? '뜻 숨기기' : '뜻 보기'}</button></div>
-    <div class="two"><button class="btn" style="background:var(--red)" data-a="unk">몰라요</button><button class="btn" style="background:var(--green)" data-a="kn">외웠어요</button></div>`;
+    <div class="swh"><span class="l">‹ 몰라요</span><span class="m">카드를 옆으로 밀어요</span><span class="r">외웠어요 ›</span></div>`;
   app.innerHTML = nav(lvName(S.level) + ' 단어 암기') + `<div class="tog"><span>모르는 단어만 보기</span><button class="sw ${F.only ? 'on' : ''}" data-a="only" aria-label="모르는 단어만 보기"></button></div>` + `<div class="scrollv" style="display:flex;flex-direction:column">${body}</div>`;
+  attachSwipe();
 }
 function autoSay() { const c = F.cards[F.i]; if (S.auto && c) speak(c.kana); }
 function setKnown(id, yes) { S.known = S.known.filter(x => x !== id); if (yes) S.known.push(id); store.save(); }
@@ -740,6 +774,7 @@ function check() {
 /* ---------- 이벤트 ---------- */
 app.addEventListener('click', e => {
   const sB = e.target.closest('[data-say]');
+  if (F && F.dragged && e.target.closest('.fc')) return;
   const aIn = e.target.closest('[data-a]');
   if (sB && !(aIn && sB.contains(aIn) && aIn !== sB)) { e.stopPropagation(); speak(sB.dataset.say, sB); return; }
   const lvB = e.target.closest('[data-lv]');
@@ -766,7 +801,7 @@ app.addEventListener('click', e => {
   else if (a === 'only') { F.only = !F.only; flashStart(true); }
   else if (a === 'flip') { F.flip = !F.flip; flash(); }
   else if (a === 'fprev') { if (F.i > 0) { F.i--; F.flip = false; flash(); autoSay(); } }
-  else if (a === 'kn' || a === 'unk') { setKnown(F.cards[F.i].id, a === 'kn'); F.marks = F.marks || {}; F.marks[F.cards[F.i].id] = a === 'kn'; F.knew = Object.values(F.marks).filter(Boolean).length; F.i++; F.flip = false; if (F.i >= F.cards.length) flashRound(); flash(); autoSay(); }
+  else if (a === 'kn' || a === 'unk') flashMark(a === 'kn');
   else if (a === 'q-word') quizStart('word', lvName(S.level) + ' 단어 퀴즈');
   else if (a === 'q-phrase') quizStart('phrase', lvName(S.level) + ' 회화 표현');
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
