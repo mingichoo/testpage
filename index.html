@@ -383,18 +383,42 @@ let actx = null; const ABUF = new Map(), ALOAD = new Map();
 const AEL = USE_WA ? null : new Audio();
 if (AEL) { AEL.preload = 'auto'; AEL.onended = AEL.onerror = () => aDone(); }
 function aDone() { if (aBtn) { aBtn.classList.remove('on'); aBtn = null; } }
-try { fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { AIDX = j || {}; prefetchVisible(); }).catch(() => {}); } catch (e) {}
+try { fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(j => { AIDX = j || {}; prefetchVisible(); if (preItems) preloadQuiz(preItems, preFrom); }).catch(() => {}); } catch (e) {}
 function getCtx() { if (!actx && AC) { try { actx = new AC(); } catch (e) {} } return actx; }
 function loadBuf(f) {
   if (ABUF.has(f)) return Promise.resolve(ABUF.get(f));
   if (ALOAD.has(f)) return ALOAD.get(f);
   const ctx = getCtx(); if (!ctx) return Promise.reject();
-  const pr = fetch('audio/' + f).then(r => r.arrayBuffer()).then(ab => new Promise((ok, ng) => ctx.decodeAudioData(ab, ok, ng))).then(buf => {
+  const pr = getRaw(f).then(bl => bl.arrayBuffer()).then(ab => new Promise((ok, ng) => ctx.decodeAudioData(ab, ok, ng))).then(buf => {
     ABUF.set(f, buf); ALOAD.delete(f);
     if (ABUF.size > 80) ABUF.delete(ABUF.keys().next().value); // 메모리 관리
     return buf;
   }).catch(e => { ALOAD.delete(f); throw e; });
   ALOAD.set(f, pr); return pr;
+}
+// 음성 파일 원본(mp3)을 메모리에 받아 둠: 같은 파일은 한 번만 내려받음
+const ARAW = new Map(), ARAWP = new Map(), AURL = new Map();
+function getRaw(f) {
+  if (ARAW.has(f)) return Promise.resolve(ARAW.get(f));
+  if (ARAWP.has(f)) return ARAWP.get(f);
+  const pr = fetch('audio/' + f).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    .then(bl => { ARAW.set(f, bl); ARAWP.delete(f); return bl; })
+    .catch(e => { ARAWP.delete(f); throw e; });
+  ARAWP.set(f, pr); return pr;
+}
+// 퀴즈를 시작하면 모든 문제의 음성을 한꺼번에 미리 받아 둠 (지금 문제부터, 동시에 4개씩)
+let preQ = null, preItems = null, preFrom = 0;
+function preloadQuiz(items, from) {
+  preItems = items; preFrom = from || 0;
+  if (!Object.keys(AIDX).length) return; // 목록을 받으면 다시 호출됨
+  const q = preQ = [], seen = new Set();
+  const add = t => { const f = t && AIDX[t]; if (f && !seen.has(f) && !ARAW.has(f)) { seen.add(f); q.push(f); } };
+  const order = items.slice(preFrom).concat(items.slice(0, preFrom));
+  order.forEach(it => { add((it.speech || {})[it.prompt]); (it.options || []).forEach(o => add((it.speech || {})[o])); });
+  order.forEach(it => { (it.vocab || []).forEach(v => add(plain(v.word))); (it.examples || []).forEach(e => add(plain(e.ja))); }); // 해설 소리는 나중에
+  q.splice(400);
+  const next = () => { if (preQ !== q || !q.length) return; getRaw(q.shift()).catch(() => {}).then(next); };
+  for (let k = 0; k < 4; k++) next();
 }
 // 화면에 보이는 일본어 소리를 미리 받아둠 → 누르면 바로 재생
 let pfT = 0;
@@ -403,7 +427,7 @@ function prefetchVisible() {
   pfT = setTimeout(() => {
     const seen = new Set();
     document.querySelectorAll('[data-say]').forEach(el => { const f = AIDX[el.dataset.say]; if (f && seen.size < 24) seen.add(f); });
-    seen.forEach(f => { if (USE_WA) { if (getCtx()) loadBuf(f).catch(() => {}); } else fetch('audio/' + f).catch(() => {}); });
+    seen.forEach(f => { if (USE_WA) { if (getCtx()) loadBuf(f).catch(() => {}); } else getRaw(f).catch(() => {}); });
   }, 30);
 }
 try { new MutationObserver(prefetchVisible).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
@@ -465,7 +489,9 @@ function speak(text, btn) {
     }
     if (AEL) {
       try {
-        aDone(); AEL.pause(); AEL.src = 'audio/' + f; AEL.currentTime = 0;
+        aDone(); AEL.pause();
+        if (ARAW.has(f) && !AURL.has(f)) { try { AURL.set(f, URL.createObjectURL(ARAW.get(f))); } catch (e) {} }
+        AEL.src = AURL.get(f) || 'audio/' + f; AEL.currentTime = 0;
         aBtn = btn || null; if (btn) btn.classList.add('on');
         const pr = AEL.play(); if (pr) pr.catch(() => aDone());
         return;
@@ -747,6 +773,7 @@ function quizStart(type, title, fresh) {
   quiz();
 }
 function quiz() {
+  if (preItems !== Q.items) preloadQuiz(Q.items, Q.i);
   qSave();
   const it = Q.items[Q.i];
   if (!Q.items.length) { app.innerHTML = nav(Q.title) + '<div class="done"><p>풀 문제가 없어요</p></div>'; return; }
