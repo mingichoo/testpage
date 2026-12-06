@@ -209,11 +209,15 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 </style>
 
 <style>
-.qh{flex:none;display:flex;align-items:center;justify-content:center;position:relative;height:50px}
+.qh{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;position:relative;height:50px}
+.qh .pill{grid-column:2}
+.qh .qr{grid-column:3;display:flex;align-items:center;padding:0 4px 0 6px;min-width:0}
 .qh .x{position:absolute;left:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--sub)}
 .qh .x svg{width:24px;height:24px}
-.qh .rs{position:absolute;left:calc(75% - 12px);transform:translateX(-50%);height:44px;padding:0 8px;color:var(--sub);font-size:15px;font-weight:600}
-.qh .pv{position:absolute;right:8px;height:44px;padding:0 10px;color:var(--blue);font-size:16px;font-weight:600}
+.qh .rs{margin:0 auto;height:44px;padding:0 4px;color:var(--red);font-size:14px;font-weight:700;white-space:nowrap}
+.qh .pv{height:44px;padding:0 6px;color:var(--blue);font-size:16px;font-weight:600;white-space:nowrap}
+.qh .pv.off{visibility:hidden}
+@media (max-width:359px){.qh .rs{font-size:13px}.qh .pv{font-size:15px;padding:0 4px}}
 .pill{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;background:linear-gradient(135deg,#6f9cff,#4f7ae0);color:#fff;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .pill small{font-weight:500;opacity:.85;font-size:15px}
 .pill svg{width:18px;height:18px}
@@ -777,7 +781,7 @@ function quiz() {
     ? `<div class="fb ${good ? 'ok' : 'ng'}"><div class="frow"><div class="ft"><span class="ic2">${good ? ICONS.ok : ICONS.ng}</span>${good ? '정답이에요!' : '틀렸어요!'}</div><button class="mbtn" data-a="sheet">해설 보기</button></div><div class="fe">${esc(fbText)}</div><button class="pbtn" data-a="next">${last ? '결과 보기' : '다음'}</button></div>`
     : `<div class="fb"><button class="pbtn" data-a="next" ${Q.sel === null ? 'disabled' : ''}>정답 확인</button></div>`;
   if (ps && !Q.checked && Q.said !== Q.i) { Q.said = Q.i; speak(ps); }
-  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><button class="rs" data-a="q-restart" aria-label="새로 풀기">새로</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span>${Q.i > 0 ? '<button class="pv" data-a="prev" aria-label="이전 문제">‹ 이전</button>' : ''}</div>
+  app.innerHTML = `<div class="qh"><button class="x" data-a="home" aria-label="닫기">${ICONS.x}</button><span class="pill">${ICONS.badge}${Q.i + 1}<small>/ ${Q.items.length}</small></span><div class="qr"><button class="rs" data-a="q-restart" aria-label="처음부터 다시 풀기">처음부터</button>${Q.i > 0 ? '<button class="pv" data-a="prev" aria-label="이전 문제">‹ 이전</button>' : '<button class="pv off" tabindex="-1" aria-hidden="true">‹ 이전</button>'}</div></div>
     <div class="qbar"><i style="width:${(Q.i + (Q.checked ? 1 : 0)) / Q.items.length * 100}%"></i></div>
     <div class="scrollv qbody">${card}<div class="qo">${opts}</div></div>${foot}${Q.sheet && Q.checked ? `<div class="sheet" data-a="sheet-x"><div class="sh" data-stop="1"><div class="shh"><b>해설</b><button class="say" data-a="sheet-x" aria-label="닫기">${ICONS.x}</button></div>${more}</div></div>` : ''}`;
 }
