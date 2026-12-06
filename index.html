@@ -211,13 +211,14 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 <style>
 .qh{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;position:relative;height:50px}
 .qh .pill{grid-column:2}
-.qh .qr{grid-column:3;display:flex;align-items:center;padding:0 4px 0 6px;min-width:0}
+.qh .qr{grid-column:3;display:flex;align-items:center;padding:0 4px;min-width:0}
 .qh .x{position:absolute;left:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--sub)}
 .qh .x svg{width:24px;height:24px}
-.qh .rs{margin:0 auto;height:44px;padding:0 4px;color:var(--red);font-size:14px;font-weight:700;white-space:nowrap}
-.qh .pv{height:44px;padding:0 6px;color:var(--blue);font-size:16px;font-weight:600;white-space:nowrap}
+.qh .rs,.qh .pv{height:44px;padding:0 4px;font-size:16px;font-weight:600;line-height:1;white-space:nowrap;display:flex;align-items:center}
+.qh .rs{margin:0 auto;color:var(--red)}
+.qh .pv{color:var(--blue)}
 .qh .pv.off{visibility:hidden}
-@media (max-width:359px){.qh .rs{font-size:13px}.qh .pv{font-size:15px;padding:0 4px}}
+@media (max-width:374px){.qh .rs,.qh .pv{font-size:14px;padding:0 3px}}
 .pill{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;background:linear-gradient(135deg,#6f9cff,#4f7ae0);color:#fff;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .pill small{font-weight:500;opacity:.85;font-size:15px}
 .pill svg{width:18px;height:18px}
