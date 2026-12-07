@@ -376,6 +376,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .xs>:last-child{margin-bottom:0}
 .xs .aifb,.xs .near{margin:8px 0 0}
 .spk .diag{font-size:12px;color:var(--sub);text-align:center;line-height:1.4;opacity:.85}
+.lvl{width:min(220px,70%);height:8px;border-radius:4px;background:var(--sep);overflow:hidden}
+.lvl i{display:block;height:100%;width:0;background:#ff3b30;border-radius:4px;transition:width .08s}
 </style>
 
 <script>
@@ -726,7 +728,7 @@ function home() {
     <div class="dl" id="dl" ${DL.run ? '' : 'hidden'}>${dlHTML()}</div>
     ${today}
     <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (STT ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제')}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (micEngine() ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제')}</div>
     <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개` + qProg('오답노트'), !S.wrong.length)}</div>
   </div>`;
   setupToday();
@@ -771,7 +773,7 @@ function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
     <div class="hdr">음성</div><div class="grp"><div class="set"><span>목소리</span><div class="seg mini2"><button class="${S.voice !== 'device' ? 'on' : ''}" data-a="v-rec">Nanami</button><button class="${S.voice === 'device' ? 'on' : ''}" data-a="v-dev">기기 음성</button></div></div>${S.voice === 'device' ? voiceList() : ''}<div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>앱 켤 때 음성 전체 받기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px" id="dl-set">${dlStatus()}</small></span><button class="sw ${S.dlAll !== false ? 'on' : ''}" data-a="dl-all" aria-label="앱 켤 때 음성 전체 받기"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">${S.voice === 'device' ? '기기 음성으로 재생' : 'Nanami 음성 · 무음 모드에서도 재생'}</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
-    <div class="hdr">말하기 퀴즈 · AI 채점</div><div class="grp"><div class="set"><span>채점 서버 주소</span><input class="gurl" id="grader-url" type="url" inputmode="url" autocomplete="off" placeholder="https://….workers.dev" value="${esc(S.grader || '')}"></div><div class="set"><span style="color:var(--sub);font-size:13px">비워 두면 정답 문장과 글자 비교로만 채점해요. 서버 만드는 법: 저장소 tools/grader/README.md</span></div></div>
+    <div class="hdr">말하기 퀴즈 · 무료 서버</div><div class="grp"><div class="set"><span>서버 주소</span><input class="gurl" id="grader-url" type="url" inputmode="url" autocomplete="off" placeholder="https://….workers.dev" value="${esc(S.grader || '')}"></div><div class="set"><span>연결 확인<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">연결하면 녹음 → 받아쓰기 → 채점을 서버가 해요 (무료). 만드는 법: 저장소 tools/grader/README.md</small></span><button class="mini" data-a="grader-test">확인</button></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -1017,7 +1019,61 @@ const aiPrompt = p => `일본어를 배우는 한국인이 아래 상황에서 �
 학습자가 말한 문장: ${p.said}
 일본인이 이 상황에서 들었을 때 뜻이 통하는지, 상황에 맞고 자연스러운지 판단하세요. 모범 답안과 표현이 달라도 뜻이 통하고 자연스러우면 높은 점수를 주세요. 반말·존댓말은 상황에 어울리면 괜찮습니다.
 JSON만 답하세요: {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장 (학습자 문장을 고친 것 또는 모범 답안)"}`;
-let AIGRADE = p => S.grader ? fetch(S.grader, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
+const graderBase = () => (S.grader || '').replace(/\/+$/, '');
+let AIGRADE = p => S.grader ? fetch(graderBase() + '/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
+// [녹음 방식] 말하기 서버가 연결돼 있으면 아이폰 음성 인식 대신 앱이 직접 녹음하고 서버(Whisper)가 받아 적는다.
+//  녹음은 무음 모드와 상관없이 동작. 한 번 눌러 녹음 시작, 한 번 더 눌러 끝 → 받아쓰기.
+function toWav16k(chunks, sr) {
+  let n = 0; chunks.forEach(c => n += c.length);
+  const all = new Float32Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+  const ratio = sr / 16000, m = Math.floor(n / ratio), pcm = new Int16Array(m); let peak = 0;
+  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let v = 0; for (let k = a; k < b; k++) v += all[k]; v /= Math.max(1, b - a); peak = Math.max(peak, Math.abs(v)); pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
+  const w = (p, str) => { for (let i = 0; i < str.length; i++) d.setUint8(p + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); d.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return { blob: new Blob([buf], { type: 'audio/wav' }), dur: m / 16000, peak };
+}
+const REC = {
+  h: null, ctx: null, stream: null, node: null, src: null, chunks: [], t: 0, peak: 0,
+  cleanup() { try { this.node && this.node.disconnect(); this.src && this.src.disconnect(); } catch (e) {} try { this.stream && this.stream.getTracks().forEach(k => k.stop()); } catch (e) {} try { this.ctx && this.ctx.close(); } catch (e) {} this.ctx = this.stream = this.node = this.src = null; clearTimeout(this.t); },
+  start(hd) {
+    const AC2 = window.AudioContext || window.webkitAudioContext;
+    if (!AC2 || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { hd.error('unsupported'); hd.end(); return; }
+    this.h = hd; this.chunks = []; this.peak = 0;
+    try { this.ctx = new AC2(); this.ctx.resume().catch(() => {}); } catch (e) { this.h = null; hd.error('unsupported'); hd.end(); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(st => {
+      if (!this.h || !this.ctx) { st.getTracks().forEach(k => k.stop()); return; }
+      this.stream = st; this.src = this.ctx.createMediaStreamSource(st);
+      this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.node.onaudioprocess = e => {
+        const d = e.inputBuffer.getChannelData(0); this.chunks.push(new Float32Array(d));
+        let m = 0; for (let i = 0; i < d.length; i += 8) m = Math.max(m, Math.abs(d[i])); this.peak = Math.max(this.peak, m);
+        if (this.h && this.h.level) this.h.level(m);
+      };
+      this.src.connect(this.node); this.node.connect(this.ctx.destination);
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      if (this.h.status) this.h.status('rec');
+      this.t = setTimeout(() => REC.stop(), 20000); // 최대 20초
+    }).catch(e => { const x = this.h; this.h = null; this.cleanup(); if (x) { x.error(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture'); x.end(); } });
+  },
+  stop() {
+    const x = this.h; if (!x) return; this.h = null;
+    const data = this.chunks, sr = this.ctx ? this.ctx.sampleRate : 48000, peak = this.peak; this.chunks = []; this.cleanup();
+    if (x.diag) x.diag(`확인용 · 녹음 ${data.length ? '✓' : '✗'} · 최대 음량 ${Math.round(peak * 100)}%`);
+    if (!data.length || peak < 0.01) { x.error(data.length ? 'no-audio' : 'audio-capture'); x.end(); return; }
+    const wav = toWav16k(data, sr);
+    if (wav.dur < 0.3) { x.error('no-speech'); x.end(); return; }
+    if (x.status) x.status('stt');
+    fetch(graderBase() + '/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
+      .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(j => { const t = String(j.text || '').trim(); if (t) x.text(t, []); else x.error('no-speech'); })
+      .catch(() => x.error('stt-fail'))
+      .then(() => x.end());
+  }
+};
+const micEngine = () => graderBase() ? REC : STT;
 // [미리보기 빌드가 여기서 받아쓰기·AI 채점을 바꿔 끼움]
 
 // ① 글자 비교: 가타카나→히라가나, 숫자→한자, 문장부호 제거 후 편집 거리로 % 계산.
@@ -1034,7 +1090,7 @@ function strScore(said, ans) {
 function stopAudio() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); aSrc = null; } } catch (e) {} try { if (AEL) AEL.pause(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} aDone(); }
 
 let SQ = null;
-const diagText = v => `확인용 · 마이크 시작 ${v.start ? '✓' : '✗'} · 소리 들어옴 ${v.audio || v.sound ? '✓' : '✗'} · 말소리 ${v.speech ? '✓' : '✗'} · 인식 ${v.result}번${v.err ? ' · 오류 ' + v.err : ''}`;
+const diagText = v => typeof v === 'string' ? v : `확인용 · 마이크 시작 ${v.start ? '✓' : '✗'} · 소리 들어옴 ${v.audio || v.sound ? '✓' : '✗'} · 말소리 ${v.speech ? '✓' : '✗'} · 인식 ${v.result}번${v.err ? ' · 오류 ' + v.err : ''}`;
 
 const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.str;
 function spkStart() {
@@ -1043,7 +1099,7 @@ function spkStart() {
   spkMode = true; setSess(sessType());
   speakQuiz();
 }
-function spkStop() { if (SQ && SQ.st !== 'idle' && STT) STT.stop(); }
+function spkStop() { if (SQ && SQ.st === 'listen' && SQ.eng) SQ.eng.stop(); }
 function spkSubState() { const b = document.getElementById('spk-sub'); if (b) b.disabled = !SQ.text.trim(); }
 function spkSave(id, v) { S.spk = S.spk || {}; S.spk[id] = Math.max(S.spk[id] || 0, v); store.save(); }
 function speakQuiz() {
@@ -1054,9 +1110,10 @@ function speakQuiz() {
   const card = `<div class="qc"><span class="clv">${p.category ? esc(p.category) + ' · ' : ''}${p.level}</span><div class="ins">일본어로 말해 보세요</div><div class="ko">${esc(p.situation)}</div></div>`;
   let body, foot;
   if (!r) {
-    const on = SQ.st !== 'idle';
-    body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${STT ? '' : 'disabled'}>${ICONS.mic}</button>
-      <div class="hint">${!STT ? noMicMsg() : SQ.denied ? micDeniedMsg() : on ? '마이크를 켜는 중…' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+    const on = SQ.st === 'listen', busy = SQ.st === 'busy', eng = micEngine();
+    body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${eng && !busy ? '' : 'disabled'}>${ICONS.mic}</button>
+      <div class="hint">${!eng ? noMicMsg() : busy ? '받아 적는 중…' : SQ.denied ? micDeniedMsg() : on ? '마이크를 켜는 중…' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+      ${on && eng === REC ? '<div class="lvl"><i id="spk-lv"></i></div>' : ''}
       ${SQ.diag ? `<div class="diag">${esc(diagText(SQ.diag))}</div>` : ''}
       <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
       <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
@@ -1108,14 +1165,16 @@ function spkAct(a) {
   if (a === 'spk-home') { spkStop(); spkMode = false; setSess(sessType()); home(); }
   else if (a === 'spk-restart' || a === 'spk-again') { spkStop(); spkStart(); }
   else if (a === 'spk-mic') {
-    if (SQ.st !== 'idle') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = '멈추는 중…'; return; }
+    if (SQ.st === 'busy') return;
+    if (SQ.st === 'listen') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st === 'listen') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
-    if (!STT) return;
+    const eng = micEngine(); if (!eng) return;
     stopAudio(); micOn = true; setSess(sessType());
-    SQ.st = 'listen'; SQ.text = ''; SQ.alts = []; SQ.diag = null;
-    STT.start({
+    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null;
+    eng.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
-      status: k => { const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
+      level: v => { const el = document.getElementById('spk-lv'); if (el) el.style.width = Math.min(100, Math.round(v * 140)) + '%'; },
+      status: k => { if (k === 'stt') { SQ.st = 'busy'; micOn = false; speakQuiz(); return; } const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'rec' ? '녹음 중… 다 말했으면 버튼을 한 번 더 눌러요' : k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
       error: c => {
         if (/not.?allowed|not_granted/.test(c)) { SQ.denied = true; speakQuiz(); }
         else if (c === 'no-speech') toast('소리가 안 들렸어요. 다시 말해 보세요');
@@ -1123,6 +1182,7 @@ function spkAct(a) {
         else if (c === 'network') toast('음성 인식 서버에 연결할 수 없어요. 직접 써서 제출해 주세요');
         else if (c === 'audio-capture') toast('마이크를 찾을 수 없어요');
         else if (c === 'service-not-allowed') toast('아이폰 설정 › 일반 › 키보드 › 받아쓰기 활성화를 켜 주세요');
+        else if (c === 'stt-fail') toast('받아쓰기 서버에 연결하지 못했어요. 설정에서 서버 주소를 확인해 주세요');
         else if (c === 'no-audio') toast('마이크 소리가 들어오지 않아요. 다른 앱이 마이크를 쓰는지 확인하고 앱을 다시 열어 주세요');
         else if (c === 'unavailable' || c === 'unsupported') toast('여기서는 일본어 음성 인식을 쓸 수 없어요. 직접 써서 제출해 주세요');
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요 (' + c + ')');
@@ -1159,6 +1219,7 @@ app.addEventListener('click', e => {
   else if (a === 'v-rec' || a === 'v-dev') { S.voice = a === 'v-dev' ? 'device' : 'rec'; store.save(); settings(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); }
   else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
   else if (a === 'dl-all') { S.dlAll = S.dlAll === false; store.save(); settings(); if (S.dlAll) downloadAll(); }
+  else if (a === 'grader-test') { if (!graderBase()) { toast('서버 주소를 먼저 넣어 주세요'); return; } toast('확인 중…'); fetch(graderBase(), { cache: 'no-store' }).then(r => r.text()).then(t => toast(/OK/.test(t) ? '연결됐어요! 말하기 퀴즈에서 써 보세요' : 'Workers AI 연결(바인딩 AI)이 빠졌어요. 안내 4번을 확인해 주세요')).catch(() => toast('연결할 수 없어요. 주소를 확인해 주세요')); }
   else if (a === 'loud') { S.loud = S.loud === false; setSess(sessType()); store.save(); settings(); }
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
@@ -1193,7 +1254,7 @@ app.addEventListener('click', e => {
   }
 });
 
-app.addEventListener('change', e => { if (e.target.id === 'grader-url') { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) { toast('https:// 로 시작하는 주소를 넣어 주세요'); u = ''; e.target.value = ''; } S.grader = u; store.save(); toast(u ? 'AI 채점을 켰어요' : 'AI 채점을 껐어요'); return; } const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
+app.addEventListener('change', e => { if (e.target.id === 'grader-url') { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) { toast('https:// 로 시작하는 주소를 넣어 주세요'); u = ''; e.target.value = ''; } S.grader = u; store.save(); toast(u ? '서버 주소를 저장했어요. 연결 확인을 눌러 보세요' : '서버 연결을 껐어요'); return; } const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
 home();
 downloadAll();
 })();
