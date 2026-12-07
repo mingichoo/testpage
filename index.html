@@ -1217,7 +1217,7 @@ function speakQuiz() {
     body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 보고 다시 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div><div class="mybtns">${r.myRec ? `<button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button>` : ''}<button class="mybtn" data-say="${esc(r.said)}">🔊 일본어 음성</button></div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${r.myRec ? `<div class="mybtns"><button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button></div>` : ''}${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
         ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
         ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr, p.detail), 'xans')}
         ${simHTML(p.similar)}
