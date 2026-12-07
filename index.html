@@ -379,6 +379,11 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .lvl{width:min(220px,70%);height:8px;border-radius:4px;background:var(--sep);overflow:hidden}
 .lvl i{display:block;height:100%;width:0;background:#ff3b30;border-radius:4px;transition:width .08s}
 .spk .diag.err{color:#e8775c;font-weight:600}
+.said-box{width:100%;min-height:76px;border:2px solid var(--sep);border-radius:18px;padding:12px 14px;font-size:20px;font-weight:700;line-height:1.9;background:light-dark(#fff,transparent);text-align:left;cursor:text}
+.said-box .ph{color:var(--sub);font-weight:600;font-size:17px;font-family:var(--ff)}
+.fbtns{display:flex;gap:10px}
+.fbtns .pbtn{flex:1.4}
+.sbtn{flex:1;min-height:52px;border-radius:26px;font-weight:800;font-size:16px;color:var(--ink);background:light-dark(rgba(0,0,0,.07),rgba(255,255,255,.12))}
 </style>
 
 <script>
@@ -1021,8 +1026,12 @@ let AIGRADE = p => S.grader ? fetch(graderBase() + '/grade', { method: 'POST', h
 function toWav16k(chunks, sr) {
   let n = 0; chunks.forEach(c => n += c.length);
   const all = new Float32Array(n); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
-  const ratio = sr / 16000, m = Math.floor(n / ratio), pcm = new Int16Array(m); let peak = 0;
-  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let v = 0; for (let k = a; k < b; k++) v += all[k]; v /= Math.max(1, b - a); peak = Math.max(peak, Math.abs(v)); pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
+  const ratio = sr / 16000, m = Math.floor(n / ratio), f = new Float32Array(m), pcm = new Int16Array(m); let peak = 0, mean = 0;
+  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let v = 0; for (let k = a; k < b; k++) v += all[k]; f[i] = v / Math.max(1, b - a); mean += f[i]; }
+  mean /= Math.max(1, m);
+  for (let i = 0; i < m; i++) { f[i] -= mean; peak = Math.max(peak, Math.abs(f[i])); }
+  const gain = peak > 0 ? Math.min(40, 0.9 / peak) : 1; // 작게 말해도 잘 들리게 소리를 키움 (최대 40배)
+  for (let i = 0; i < m; i++) pcm[i] = Math.max(-1, Math.min(1, f[i] * gain)) * 0x7fff;
   const buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
   const w = (p, str) => { for (let i = 0; i < str.length; i++) d.setUint8(p + i, str.charCodeAt(i)); };
   w(0, 'RIFF'); d.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
@@ -1038,14 +1047,14 @@ const REC = {
     if (!AC2 || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { hd.error('unsupported'); hd.end(); return; }
     this.h = hd; this.chunks = []; this.peak = 0;
     try { this.ctx = new AC2(); this.ctx.resume().catch(() => {}); } catch (e) { this.h = null; hd.error('unsupported'); hd.end(); return; }
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(st => {
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } }).then(st => {
       if (!this.h || !this.ctx) { st.getTracks().forEach(k => k.stop()); return; }
       this.stream = st; this.src = this.ctx.createMediaStreamSource(st);
       this.node = this.ctx.createScriptProcessor(4096, 1, 1);
       this.node.onaudioprocess = e => {
         const d = e.inputBuffer.getChannelData(0); this.chunks.push(new Float32Array(d));
         let m = 0; for (let i = 0; i < d.length; i += 8) m = Math.max(m, Math.abs(d[i])); this.peak = Math.max(this.peak, m);
-        if (this.h && this.h.level) this.h.level(m);
+        if (this.h && this.h.level) this.h.level(Math.min(1, m * 4)); // 작은 소리도 막대가 보이게
       };
       this.src.connect(this.node); this.node.connect(this.ctx.destination);
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
@@ -1057,7 +1066,7 @@ const REC = {
     const x = this.h; if (!x) return; this.h = null;
     const data = this.chunks, sr = this.ctx ? this.ctx.sampleRate : 48000, peak = this.peak; this.chunks = []; this.cleanup();
     if (x.diag) x.diag(`확인용 · 녹음 ${data.length ? '✓' : '✗'} · 최대 음량 ${Math.round(peak * 100)}%`);
-    if (!data.length || peak < 0.01) { x.error(data.length ? 'no-audio' : 'audio-capture'); x.end(); return; }
+    if (!data.length || peak < 0.002) { x.error(data.length ? 'no-audio' : 'audio-capture'); x.end(); return; }
     const wav = toWav16k(data, sr);
     if (wav.dur < 0.3) { x.error('no-speech'); x.end(); return; }
     if (x.status) x.status('stt');
@@ -1086,6 +1095,39 @@ function strScore(said, ans) {
 function stopAudio() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); aSrc = null; } } catch (e) {} try { if (AEL) AEL.pause(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} aDone(); }
 
 let SQ = null;
+// 받아 적은 문장 후리가나: kuromoji(형태소 분석)로 읽기를 구해 [漢字|かな] 형식으로 만든 뒤 rb()로 표시
+let kuroP = null;
+function kuro() {
+  if (kuroP) return kuroP;
+  kuroP = new Promise((ok, ng) => {
+    const go = () => { try { window.kuromoji.builder({ dicPath: 'lib/kuromoji/dict/' }).build((e, t) => e ? ng(e) : ok(t)); } catch (e) { ng(e); } };
+    if (window.kuromoji) return go();
+    const sc = document.createElement('script'); sc.src = 'lib/kuromoji/kuromoji.js'; sc.onload = go; sc.onerror = ng; document.head.appendChild(sc);
+  }).catch(e => { kuroP = null; throw e; });
+  return kuroP;
+}
+const KJ = /[㐀-鿿豈-﫿々〆]/;
+const hiraOf = s => String(s || '').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+function alignRuby(surf, read) {
+  const clean = x => x.replace(/[\[\]|]/g, ' ');
+  if (!KJ.test(surf) || !read || read === '*') return clean(surf);
+  const r = hiraOf(read), parts = surf.match(/[㐀-鿿豈-﫿々〆]+|[^㐀-鿿豈-﫿々〆]+/g);
+  const re = new RegExp('^' + parts.map(p => KJ.test(p) ? '(.+?)' : hiraOf(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + '$');
+  const m = r.match(re);
+  if (!m) return `[${clean(surf)}|${r}]`;
+  let g = 1; return parts.map(p => KJ.test(p) ? `[${p}|${m[g++]}]` : clean(p)).join('');
+}
+const furiOf = text => kuro().then(t => t.tokenize(text).map(k => alignRuby(k.surface_form, k.reading)).join(''));
+let furiTok = 0;
+function spkShowText() { // 받아 적은 문장을 화면에 (먼저 글자만, 후리가나는 준비되면)
+  const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t');
+  if (ta && document.activeElement !== ta) ta.value = SQ.text;
+  if (box) box.innerHTML = SQ.text ? (SQ.furi && SQ.furiOf === SQ.text ? rb(SQ.furi) : esc(SQ.text)) : '<span class="ph">말한 문장이 여기에 나와요</span>';
+  if (SQ.text && SQ.furiOf !== SQ.text) {
+    const t = SQ.text, tok = ++furiTok;
+    furiOf(t).then(fr => { if (tok !== furiTok || !SQ || SQ.text !== t) return; SQ.furi = fr; SQ.furiOf = t; const b = document.getElementById('spk-said'); if (b) b.innerHTML = rb(fr); }).catch(() => {});
+  }
+}
 const diagText = v => typeof v === 'string' ? v : `확인용 · 마이크 시작 ${v.start ? '✓' : '✗'} · 소리 들어옴 ${v.audio || v.sound ? '✓' : '✗'} · 말소리 ${v.speech ? '✓' : '✗'} · 인식 ${v.result}번${v.err ? ' · 오류 ' + v.err : ''}`;
 
 const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.str;
@@ -1093,6 +1135,7 @@ function spkStart() {
   const all = phrasesOf(S.level), done = S.spk || {};
   SQ = { items: [...shuffle(all.filter(p => !(p.id in done))), ...shuffle(all.filter(p => p.id in done))].slice(0, 10), i: 0, text: '', alts: [], st: 'idle', res: null, scores: [] };
   spkEnterQ();
+  kuro().catch(() => {}); // 후리가나 사전 미리 받기
   speakQuiz();
 }
 function spkEnterQ() { spkPhase = 'q'; stopAudio(); if (USE_WA) resetCtx(); setSess(sessType()); }
@@ -1114,7 +1157,8 @@ function speakQuiz() {
       ${on && eng === REC ? '<div class="lvl"><i id="spk-lv"></i></div>' : ''}
       ${SQ.diag ? `<div class="diag">${esc(diagText(SQ.diag))}</div>` : ''}
       ${SQ.err && !on ? `<div class="diag err">마지막 오류: ${esc(SQ.err)} · 엔진: ${SQ.eng === REC ? '녹음(서버)' : '아이폰 음성 인식'}</div>` : ''}
-      <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
+      <div class="said-box jp" id="spk-said" data-a="spk-edit" ${SQ.edit ? 'hidden' : ''}>${SQ.text ? (SQ.furi && SQ.furiOf === SQ.text ? rb(SQ.furi) : esc(SQ.text)) : '<span class="ph">말한 문장이 여기에 나와요</span>'}</div>
+      <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요" ${SQ.edit ? '' : 'hidden'}>${esc(SQ.text)}</textarea>
       <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
     foot = `<div class="fb"><button class="pbtn" data-a="spk-submit" id="spk-sub" ${SQ.text.trim() ? '' : 'disabled'}>제출</button></div>`;
   } else {
@@ -1122,17 +1166,17 @@ function speakQuiz() {
     const aiLine = ai === undefined ? 'AI 판정은 설정에서 켤 수 있어요' : ai === 'wait' ? 'AI가 확인하는 중…' : ai.error ? 'AI 판정을 받지 못했어요' : `AI 판정 ${ai.score}% · ${ai.understood === false ? '뜻이 잘 안 통해요' : '뜻이 통해요'}`;
     const better = ai && ai.better && jn(ai.better) !== jn(plain(p.answer)) ? ai.better : '';
     const nearTr = r.near ? (p.translations || {})[r.near] || '' : '';
-    body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 확인하고 따라 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
+    body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 보고 다시 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? xsec('내가 말한 문장', `<div class="said">${esc(r.said)}</div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
         ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
         ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr), 'xans')}
         ${simHTML(p.similar)}
         ${xsec('풀이', `<p class="jp">${rb(p.explanation || '')}</p>`)}
         ${xsec('단어 정리', vocHTML(p.vocab))}
       </div>`;
-    foot = `<div class="fb ${r.skip ? '' : ok ? 'ok' : 'ng'}"><button class="pbtn" data-a="spk-next">${last ? '결과 보기' : '다음'}</button></div>`;
+    foot = `<div class="fb ${r.skip ? '' : ok ? 'ok' : 'ng'}"><div class="fbtns"><button class="sbtn" data-a="spk-retry">다시 말해 보기</button><button class="pbtn" data-a="spk-next">${last ? '결과 보기' : '다음'}</button></div></div>`;
   }
   app.innerHTML = head + `<div class="scrollv qbody">${card}${body}</div>${foot}`;
 }
@@ -1149,8 +1193,9 @@ function spkGrade(said) {
   const best = t => Math.max(...cands.map(c => strScore(c, t)));
   const refs = [p.answer, ...(p.similar || []).map(e => e.ja)], scs = refs.map(best), str = Math.max(...scs), hit = scs.indexOf(str);
   let near = null, nearS = 0; p.options.forEach(o => { if (o === p.answer) return; const v = best(o); if (v > nearS) { nearS = v; near = o; } });
-  const res = { said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
+  const res = { saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
   SQ.res = res; SQ.scores[SQ.i] = str;
+  if (!res.saidFuri) furiOf(said).then(fr => { res.saidFuri = fr; if (SQ && SQ.res === res) speakQuiz(); }).catch(() => {});
   let job = null; try { job = AIGRADE ? AIGRADE({ situation: p.situation, answer: plain(p.answer), translation: (p.translations || {})[p.answer] || '', similar: (p.similar || []).map(e => plain(e.ja)).join(' / '), said: said.slice(0, 200) }) : null; } catch (e) {}
   if (job) {
     res.ai = 'wait';
@@ -1170,9 +1215,9 @@ function spkAct(a) {
     SQ.denied = false;
     const eng = micEngine(); if (!eng) return;
     stopAudio(); micOn = true;
-    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = '';
+    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = '';
     try { eng.start({
-      text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
+      text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; spkShowText(); spkSubState(); },
       level: v => { const el = document.getElementById('spk-lv'); if (el) el.style.width = Math.min(100, Math.round(v * 140)) + '%'; },
       status: k => { if (k === 'stt') { SQ.st = 'busy'; micOn = false; speakQuiz(); return; } const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'rec' ? '녹음 중… 다 말했으면 버튼을 한 번 더 눌러요' : k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
       error: c => {
@@ -1193,11 +1238,14 @@ function spkAct(a) {
     }); } catch (e) { micOn = false; SQ.st = 'idle'; SQ.err = 'start: ' + (e && (e.name || e.message) || e); setSess(sessType()); }
     speakQuiz();
   }
+  else if (a === 'spk-edit') { if (SQ.st !== 'idle') return; SQ.edit = true; speakQuiz(); const ta = document.getElementById('spk-t'); if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} } }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
   else if (a === 'spk-skip') { spkStop(); spkEnterR(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
+  else if (a === 'spk-retry') { SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = ''; spkEnterQ(); speakQuiz(); }
   else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
+app.addEventListener('focusout', e => { if (e.target.id === 'spk-t' && SQ && SQ.edit) setTimeout(() => { if (!SQ || !SQ.edit || SQ.res) return; SQ.edit = false; const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t'); if (box && ta) { box.hidden = false; ta.hidden = true; } spkShowText(); }, 150); });
 
 app.addEventListener('click', e => {
   const sB = e.target.closest('[data-say]');
