@@ -1187,6 +1187,16 @@ function spkEnd() {
     <div class="more">${SQ.items.map((p, k) => `<div class="spkl"><span class="jp tap" data-say="${esc(plain(p.answer))}">${rb(p.answer)}</span><b style="color:${sc[k] >= 70 ? '#2f9a55' : '#e8775c'}">${sc[k]}%</b></div>`).join('')}</div></div>
     <div class="fb"><button class="pbtn" data-a="spk-again">다시 풀기</button></div>`;
 }
+function aiJob(p, said) { try { return AIGRADE ? AIGRADE({ situation: p.situation, answer: plain(p.answer), translation: (p.translations || {})[p.answer] || '', similar: (p.similar || []).map(e => plain(e.ja)).join(' / '), said: said.slice(0, 200) }) : null; } catch (e) { return null; } }
+// 받아쓰기가 끝나면 제출을 누르기 전에 AI 채점을 미리 시작 (제출 때 기다림 줄이기)
+function spkPrefetch() {
+  if (!SQ || SQ.res || SQ.st !== 'idle') return;
+  const p = SQ.items[SQ.i], said = (SQ.text || '').trim(); if (!p || !said) return;
+  if (SQ.pre && SQ.pre.item === p && SQ.pre.said === said) return;
+  const job = aiJob(p, said); if (!job) return;
+  Promise.resolve(job).catch(() => {}); // 처리 안 된 오류 방지 (제출 때 다시 확인)
+  SQ.pre = { item: p, said, job };
+}
 function spkGrade(said) {
   spkEnterR();
   const p = SQ.items[SQ.i], cands = [said, ...(said === SQ.text ? SQ.alts : [])];
@@ -1196,7 +1206,8 @@ function spkGrade(said) {
   const res = { saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
   SQ.res = res; SQ.scores[SQ.i] = str;
   if (!res.saidFuri) furiOf(said).then(fr => { res.saidFuri = fr; if (SQ && SQ.res === res) speakQuiz(); }).catch(() => {});
-  let job = null; try { job = AIGRADE ? AIGRADE({ situation: p.situation, answer: plain(p.answer), translation: (p.translations || {})[p.answer] || '', similar: (p.similar || []).map(e => plain(e.ja)).join(' / '), said: said.slice(0, 200) }) : null; } catch (e) {}
+  let job = SQ.pre && SQ.pre.item === p && SQ.pre.said === said ? SQ.pre.job : aiJob(p, said); // 미리 시작한 채점이 있으면 그대로 사용
+  SQ.pre = null;
   if (job) {
     res.ai = 'wait';
     Promise.resolve(job).then(v => { const sc = Math.round(+v.score); if (!isFinite(sc)) throw new Error('bad'); res.ai = { score: Math.max(0, Math.min(100, sc)), understood: v.understood, feedback: String(v.feedback || '').slice(0, 300), better: plain(String(v.better || '')).slice(0, 120) }; })
@@ -1234,18 +1245,18 @@ function spkAct(a) {
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요 (' + c + ')');
       },
       diag: v => { SQ.diag = v; const el = document.querySelector('.spk .diag'); if (el) el.textContent = diagText(v); },
-      end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(sessType()); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
+      end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(sessType()); if (!SQ.res && document.getElementById('spk-t')) { speakQuiz(); spkPrefetch(); } }
     }); } catch (e) { micOn = false; SQ.st = 'idle'; SQ.err = 'start: ' + (e && (e.name || e.message) || e); setSess(sessType()); }
     speakQuiz();
   }
   else if (a === 'spk-edit') { if (SQ.st !== 'idle') return; SQ.edit = true; speakQuiz(); const ta = document.getElementById('spk-t'); if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} } }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
   else if (a === 'spk-skip') { spkStop(); spkEnterR(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
-  else if (a === 'spk-retry') { SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = ''; spkEnterQ(); speakQuiz(); }
-  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
+  else if (a === 'spk-retry') { SQ.pre = null; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = ''; spkEnterQ(); speakQuiz(); }
+  else if (a === 'spk-next') { SQ.pre = null; SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
-app.addEventListener('focusout', e => { if (e.target.id === 'spk-t' && SQ && SQ.edit) setTimeout(() => { if (!SQ || !SQ.edit || SQ.res) return; SQ.edit = false; const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t'); if (box && ta) { box.hidden = false; ta.hidden = true; } spkShowText(); }, 150); });
+app.addEventListener('focusout', e => { if (e.target.id === 'spk-t' && SQ && SQ.edit) setTimeout(() => { if (!SQ || !SQ.edit || SQ.res) return; SQ.edit = false; const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t'); if (box && ta) { box.hidden = false; ta.hidden = true; } spkShowText(); spkPrefetch(); }, 150); });
 
 app.addEventListener('click', e => {
   const sB = e.target.closest('[data-say]');
