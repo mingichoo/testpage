@@ -2,6 +2,7 @@
 //   GET  /       : 연결 확인 ("nihongo-server OK")
 //   POST /stt    : 녹음(wav) → 일본어 받아쓰기 (Workers AI Whisper)            → {text}
 //                  ?hint=단어들 : 이 문제에 나올 만한 단어를 힌트로 줘서 짧은 말도 정확히
+//   POST /explain : {said, situation} → 내가 말한 문장 분석 {parts:[{ja,base,pos,meaning,how}], build}
 //   GET  /tts?text=… : 녹음 파일이 없는 문장을 일본어 음성(mp3)으로 (Workers AI MeloTTS)
 //   POST /grade  : {situation, answer, translation, similar, said} → 회화로 통하는지 채점
 //                  → {score, understood, feedback, better}
@@ -26,6 +27,43 @@ const prompt = p => `일본어를 배우는 한국인이 아래 상황에서 일
 {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장", "meaning": "학습자가 말한 문장의 한국어 해석 (말한 그대로, 자연스러운 한국어로)"}`;
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
+
+const explainPrompt = p => `한국인 일본어 학습자가 아래 상황에서 말한 일본어 문장을 학습자용으로 분석하세요.
+상황(한국어): ${p.situation}
+문장: ${p.said}
+
+문장을 앞에서부터 의미 단위(단어·활용형·조사·문형)로 나누고, 각 부분을 설명하세요.
+- parts를 순서대로 이어 붙이면 원래 문장(문장부호 제외)이 되어야 합니다. 문장부호는 넣지 마세요.
+- ja: 문장에 나온 그대로 (후리가나 없이)
+- base: 기본형(사전형). 문장 속 형태와 다를 때만.
+- pos: 명사, 대명사, 동사, い형용사, な형용사, 부사, 조사, 조동사, 문형, 표현, 인사말, 의문사, 지시어, 접속사 중 하나
+- meaning: 이 문장에서의 짧은 한국어 뜻
+- how: 형태가 바뀌었을 때만. 기본형에서 어떻게 바뀌었는지 단계로 (예: 食べる → て형 食べて + いる(진행) → 회화체 축약 食べてる). 활용 이름: ます형, て형, た형(과거), ない형(부정), 가능형, 의지형, 명령형, 수동형, 사역형, 가정형(ば형), 존경어, 겸양어, 정중형, 축약
+- build: 부분들이 합쳐져 어떤 뜻·뉘앙스의 문장이 되는지 한국어 1~2문장 (반말/존댓말, 문법이 어색하면 그 점도)
+정확하지 않은 설명보다 짧고 정확한 설명이 낫습니다. 모든 설명은 한국어로.
+JSON 하나만 답하세요: {"parts":[{"ja":"","base":"","pos":"","meaning":"","how":""}],"build":""}`;
+
+function parseExplain(text) {
+  const m = String(text || '').match(/\{[\s\S]*\}/);
+  const o = JSON.parse(m ? m[0] : text);
+  const parts = (Array.isArray(o.parts) ? o.parts : []).slice(0, 24).map(x => ({ ja: clip(x.ja, 40), base: clip(x.base, 40), pos: clip(x.pos, 10), meaning: clip(x.meaning, 80), how: clip(x.how, 160) })).filter(x => x.ja);
+  if (!parts.length) throw new Error('no parts');
+  return { parts, build: clip(o.build, 300) };
+}
+
+async function explain(req, env) {
+  const p = await req.json();
+  const input = { said: clip(p.said, 200), situation: clip(p.situation, 200) };
+  if (!input.said.trim()) throw Object.assign(new Error('empty'), { status: 400 });
+  const out = await env.AI.run(env.LLM_MODEL || LLM_MODEL, {
+    messages: [
+      { role: 'system', content: '당신은 한국인에게 일본어 문법을 가르치는 선생님입니다. 요청한 JSON만 출력합니다.' },
+      { role: 'user', content: explainPrompt(input) },
+    ],
+    max_tokens: 1200, temperature: 0.1,
+  });
+  return parseExplain(typeof out.response === 'string' ? out.response : JSON.stringify(out.response ?? out));
+}
 
 function b64(buf) {
   const u = new Uint8Array(buf); let s = '';
@@ -117,7 +155,7 @@ export default {
     if (req.method !== 'POST' || !allowed.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
     if (!env.AI && !(path !== '/stt' && env.ANTHROPIC_API_KEY)) return new Response('no AI binding', { status: 500, headers: cors });
     try {
-      const body = path === '/stt' ? await stt(req, env, url) : await grade(req, env); // '/'도 채점 (예전 주소 호환)
+      const body = path === '/stt' ? await stt(req, env, url) : path === '/explain' ? await explain(req, env) : await grade(req, env); // '/'도 채점 (예전 주소 호환)
       return Response.json(body, { headers: cors });
     } catch (e) {
       return new Response(String(e && e.message || e), { status: e && e.status || 502, headers: cors });

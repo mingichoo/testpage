@@ -408,6 +408,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .saidko{display:flex;gap:8px;align-items:baseline;font-size:15px;line-height:1.5;margin:-4px 0 6px}
 .saidko b{flex:none;font-size:11.5px;padding:1px 7px;border-radius:6px;background:light-dark(#eef3ff,#1c2740);color:light-dark(#3f63c4,#8fb0ff)}
 .saidko.wait{color:var(--sub)}
+.dnote{font-size:13px;color:var(--sub);padding:4px 2px;line-height:1.5}
 </style>
 
 <script>
@@ -442,7 +443,8 @@ const posB = p => p ? `<span class="pos" style="--pc:${POSC[p] || '#8e8e93'}">${
 // 해설 섹션: 제목 앞 색 막대 + 섹션 사이 구분선
 const xsec = (title, body, cls = '') => body ? `<section class="xs ${cls}"><h4 class="xh">${title}</h4>${body}</section>` : '';
 // 자세한 해설: 문장을 단어별 카드로 (뜻 · 기본형 · 어떻게 바뀌었는지) + 어떻게 완성됐는지
-const detailHTML = d => d && (d.parts || []).length ? `<details class="dtl"><summary><span>자세한 해설 보기</span><i>›</i></summary><div class="dbody">${d.parts.map((pt, i) => `<div class="dp"><div class="dp1"><span class="dno">${i + 1}</span><span class="dja jp">${rb(pt.ja)}</span>${posB(pt.pos)}</div><div class="dm">${esc(pt.meaning)}</div>${pt.base ? `<div class="dp2"><b>기본형</b><span class="jp">${rbi(pt.base)}</span></div>` : ''}${pt.how ? `<div class="dp2"><b>변형</b><span class="jp">${rbi(pt.how)}</span></div>` : ''}</div>`).join('')}<div class="dbuild"><b>완성</b><span class="jp">${rbi(d.build || '')}</span></div></div></details>` : '';
+const detailBody = d => `${d.parts.map((pt, i) => `<div class="dp"><div class="dp1"><span class="dno">${i + 1}</span><span class="dja jp">${rb(pt.ja)}</span>${posB(pt.pos)}</div><div class="dm">${esc(pt.meaning)}</div>${pt.base ? `<div class="dp2"><b>기본형</b><span class="jp">${rbi(pt.base)}</span></div>` : ''}${pt.how ? `<div class="dp2"><b>변형</b><span class="jp">${rbi(pt.how)}</span></div>` : ''}</div>`).join('')}${d.build ? `<div class="dbuild"><b>완성</b><span class="jp">${rbi(d.build)}</span></div>` : ''}`;
+const detailHTML = d => d && (d.parts || []).length ? `<details class="dtl"><summary><span>자세한 해설 보기</span><i>›</i></summary><div class="dbody">${detailBody(d)}</div></details>` : '';
 const ansBox = (ans, say, tr, d) => `<div class="ansbox"><div class="ans jp"><span class="tap" data-say="${esc(say)}">${rb(ans)}</span>${sayBtn(say)}</div>${tr ? `<div class="anstr">${esc(tr)}</div>` : ''}${detailHTML(d)}</div>`;
 // 비슷한 표현 (정답과 함께 2개, 번호 카드)
 const simHTML = list => (list || []).length ? xsec('비슷한 표현', list.map((e, i) => `<div class="simr"><span class="no">${i + 1}</span><div><div class="ans jp"><span class="tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</span></div><div class="simk">${esc(e.ko)}${e.note ? `<span class="simn">${esc(e.note)}</span>` : ''}</div></div>${sayBtn(plain(e.ja))}${e.detail ? `<div class="simd">${detailHTML(e.detail)}</div>` : ''}</div>`).join(''), 'sims') : '';
@@ -1058,6 +1060,7 @@ const aiPrompt = p => `일본어를 배우는 한국인이 아래 상황에서 �
 일본인이 이 상황에서 들었을 때 뜻이 통하는지, 상황에 맞고 자연스러운지 판단하세요. 모범 답안과 표현이 달라도 뜻이 통하고 자연스러우면 높은 점수를 주세요. 반말·존댓말은 상황에 어울리면 괜찮습니다.
 JSON만 답하세요: {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장 (학습자 문장을 고친 것 또는 모범 답안)", "meaning": "학습자가 말한 문장의 한국어 해석 (말한 그대로, 자연스러운 한국어로)"}`;
 const graderBase = () => (S.grader || '').replace(/\/+$/, '');
+let AIEXPLAIN = (p, said) => graderBase() ? fetch(graderBase() + '/explain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ said: said.slice(0, 200), situation: p.situation }) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
 let AIGRADE = p => S.grader ? fetch(graderBase() + '/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
 // [녹음 방식] 말하기 서버가 연결돼 있으면 아이폰 음성 인식 대신 앱이 직접 녹음하고 서버(Whisper)가 받아 적는다.
 //  녹음은 무음 모드와 상관없이 동작. 한 번 눌러 녹음 시작, 한 번 더 눌러 끝 → 받아쓰기.
@@ -1169,7 +1172,8 @@ function alignRuby(surf, read) {
   if (!m) return `[${clean(surf)}|${r}]`;
   let g = 1; return parts.map(p => KJ.test(p) ? `[${p}|${m[g++]}]` : clean(p)).join('');
 }
-const furiOf = text => kuro().then(t => t.tokenize(text).map(k => alignRuby(k.surface_form, k.reading)).join(''));
+const TSU = { 一:'ひと', 二:'ふた', 三:'みっ', 四:'よっ', 五:'いつ', 六:'むっ', 七:'なな', 八:'やっ', 九:'ここの' };
+const furiOf = text => kuro().then(t => t.tokenize(text).map(k => alignRuby(k.surface_form, k.reading)).join('').replace(/\[([一二三四五六七八九])\|[^\]]*\]つ/g, (m, n) => `[${n}|${TSU[n]}]つ`));
 let furiTok = 0;
 function spkShowText() { // 받아 적은 문장을 화면에 (먼저 글자만, 후리가나는 준비되면)
   const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t');
@@ -1221,7 +1225,7 @@ function speakQuiz() {
     body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 보고 다시 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${(() => { const m = r.known || (ai && ai.meaning) || ''; return m ? `<div class="saidko"><b>해석</b>${esc(m)}</div>` : ai === 'wait' ? '<div class="saidko wait"><b>해석</b>확인하는 중…</div>' : ''; })()}${r.myRec ? `<div class="mybtns"><button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button></div>` : ''}${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${(() => { const m = r.known || (ai && ai.meaning) || ''; return m ? `<div class="saidko"><b>해석</b>${esc(m)}</div>` : ai === 'wait' ? '<div class="saidko wait"><b>해석</b>확인하는 중…</div>' : ''; })()}${r.knownDetail ? detailHTML(r.knownDetail) : `<details class="dtl" id="my-dtl" ${r.myOpen ? 'open' : ''}><summary><span>자세한 해설 보기</span><i>›</i></summary><div class="dbody" id="my-dbody">${r.myDetail ? detailBody(r.myDetail) + '<div class="dnote">AI가 만든 분석이라 틀린 부분이 있을 수 있어요</div>' : `<div class="dnote">${esc(r.myDetailMsg || 'AI가 문장을 분석하는 중…')}</div>`}</div></details>`}${r.myRec ? `<div class="mybtns"><button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button></div>` : ''}${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
         ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
         ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr, p.detail), 'xans')}
         ${simHTML(p.similar)}
@@ -1255,8 +1259,9 @@ function spkGrade(said) {
   const best = t => Math.max(...cands.map(c => strScore(c, t)));
   const refs = [p.answer, ...(p.similar || []).map(e => e.ja)], scs = refs.map(best), str = Math.max(...scs), hit = scs.indexOf(str);
   let near = null, nearS = 0; p.options.forEach(o => { if (o === p.answer) return; const v = best(o); if (v > nearS) { nearS = v; near = o; } });
+  const knownDetail = str >= 95 ? (hit === 0 ? p.detail : ((p.similar || [])[hit - 1] || {}).detail) : null;
   const known = str >= 95 ? (hit === 0 ? (p.translations || {})[p.answer] : ((p.similar || [])[hit - 1] || {}).ko) : '';
-  const res = { known: known || '', myRec: SQ.myRec && SQ.myRecOf === said ? SQ.myRec : null, saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
+  const res = { knownDetail, known: known || '', myRec: SQ.myRec && SQ.myRecOf === said ? SQ.myRec : null, saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
   SQ.res = res; SQ.scores[SQ.i] = str;
   if (!res.saidFuri) furiOf(said).then(fr => { res.saidFuri = fr; if (SQ && SQ.res === res) speakQuiz(); }).catch(() => {});
   let job = SQ.pre && SQ.pre.item === p && SQ.pre.said === said ? SQ.pre.job : aiJob(p, said); // 미리 시작한 채점이 있으면 그대로 사용
@@ -1316,6 +1321,23 @@ function spkAct(a) {
   }
   else if (a === 'spk-retry') { SQ.pre = null; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = ''; spkEnterQ(); speakQuiz(); }
   else if (a === 'spk-next') { SQ.pre = null; SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
+}
+document.addEventListener('toggle', e => { if (e.target && e.target.id === 'my-dtl' && SQ && SQ.res) { SQ.res.myOpen = e.target.open; if (e.target.open) loadMyDetail(); } }, true);
+function loadMyDetail() {
+  const r = SQ.res, p = SQ.items[SQ.i]; if (!r || r.myDetail || r.myLoading || !r.said) return;
+  const job = AIEXPLAIN ? AIEXPLAIN(p, r.said) : null;
+  const show = () => { const el = document.getElementById('my-dbody'); if (el && SQ.res === r) el.innerHTML = r.myDetail ? detailBody(r.myDetail) + '<div class="dnote">AI가 만든 분석이라 틀린 부분이 있을 수 있어요</div>' : `<div class="dnote">${esc(r.myDetailMsg || '')}</div>`; };
+  if (!job) { r.myDetailMsg = '말하기 서버를 연결하면 볼 수 있어요'; show(); return; }
+  r.myLoading = true;
+  Promise.resolve(job).then(d => {
+    if (!d || !Array.isArray(d.parts) || !d.parts.length) throw new Error('old');
+    const parts = d.parts.slice(0, 24).map(x => ({ ja: String(x.ja || ''), base: String(x.base || ''), pos: String(x.pos || ''), meaning: String(x.meaning || ''), how: String(x.how || '') })).filter(x => x.ja);
+    // 후리가나는 앱의 사전으로 (AI가 붙인 괄호 표기는 무시)
+    const strip = t => String(t || '').replace(/\[([^|\]]+)\|[^\]]*\]/g, '$1').replace(/([㐀-鿿豈-﫿々〆]+)[（(][ぁ-ゖァ-ヶー]+[)）]/g, '$1').replace(/[\[\]|]/g, '');
+    return Promise.all(parts.map(x => Promise.all([furiOf(strip(x.ja)).catch(() => strip(x.ja)), x.base && strip(x.base) !== strip(x.ja) ? furiOf(strip(x.base)).catch(() => strip(x.base)) : ''])
+      .then(([ja, base]) => ({ ja, base: base || undefined, pos: x.pos, meaning: x.meaning, how: strip(x.how) || undefined })))).then(ps => { const bd = strip(d.build); return (bd ? furiOf(bd).catch(() => bd) : Promise.resolve('')).then(build => ({ parts: ps, build })); });
+  }).then(d => { r.myDetail = d; }).catch(e => { r.myDetailMsg = /old/.test(e && e.message) ? '서버 코드를 업데이트하면 볼 수 있어요' : 'AI 분석을 받지 못했어요. 잠시 뒤 다시 펼쳐 보세요'; })
+    .then(() => { r.myLoading = false; show(); });
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
 app.addEventListener('focusout', e => { if (e.target.id === 'spk-t' && SQ && SQ.edit) setTimeout(() => { if (!SQ || !SQ.edit || SQ.res) return; SQ.edit = false; const box = document.getElementById('spk-said'), ta = document.getElementById('spk-t'); if (box && ta) { box.hidden = false; ta.hidden = true; } spkShowText(); spkPrefetch(); }, 150); });
