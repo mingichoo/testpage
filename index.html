@@ -1102,7 +1102,7 @@ function kuro() {
   kuroP = new Promise((ok, ng) => {
     const go = () => { try { window.kuromoji.builder({ dicPath: 'lib/kuromoji/dict/' }).build((e, t) => e ? ng(e) : ok(t)); } catch (e) { ng(e); } };
     if (window.kuromoji) return go();
-    const sc = document.createElement('script'); sc.src = 'lib/kuromoji/kuromoji.js'; sc.onload = go; sc.onerror = ng; document.head.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'lib/kuromoji/kuromoji.js?v=2'; sc.onload = go; sc.onerror = ng; document.head.appendChild(sc);
   }).catch(e => { kuroP = null; throw e; });
   return kuroP;
 }
@@ -1125,7 +1125,7 @@ function spkShowText() { // 받아 적은 문장을 화면에 (먼저 글자만,
   if (box) box.innerHTML = SQ.text ? (SQ.furi && SQ.furiOf === SQ.text ? rb(SQ.furi) : esc(SQ.text)) : '<span class="ph">말한 문장이 여기에 나와요</span>';
   if (SQ.text && SQ.furiOf !== SQ.text) {
     const t = SQ.text, tok = ++furiTok;
-    furiOf(t).then(fr => { if (tok !== furiTok || !SQ || SQ.text !== t) return; SQ.furi = fr; SQ.furiOf = t; const b = document.getElementById('spk-said'); if (b) b.innerHTML = rb(fr); }).catch(() => {});
+    furiOf(t).then(fr => { if (tok !== furiTok || !SQ || SQ.text !== t) return; SQ.furi = fr; SQ.furiOf = t; const b = document.getElementById('spk-said'); if (b) b.innerHTML = rb(fr); }).catch(e => { if (SQ) { SQ.err = 'furigana: ' + (e && (e.message || e.name) || e); const d = document.querySelector('.spk .diag.err'); if (!d) toast('후리가나 사전을 불러오지 못했어요'); } });
   }
 }
 const diagText = v => typeof v === 'string' ? v : `확인용 · 마이크 시작 ${v.start ? '✓' : '✗'} · 소리 들어옴 ${v.audio || v.sound ? '✓' : '✗'} · 말소리 ${v.speech ? '✓' : '✗'} · 인식 ${v.result}번${v.err ? ' · 오류 ' + v.err : ''}`;
