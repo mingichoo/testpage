@@ -405,6 +405,9 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .mybtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mybtn{padding:7px 12px;border-radius:16px;font-size:14px;font-weight:700;background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1));color:var(--ink)}
 .mybtn.on{background:#5b86f0;color:#fff}
+.saidko{display:flex;gap:8px;align-items:baseline;font-size:15px;line-height:1.5;margin:-4px 0 6px}
+.saidko b{flex:none;font-size:11.5px;padding:1px 7px;border-radius:6px;background:light-dark(#eef3ff,#1c2740);color:light-dark(#3f63c4,#8fb0ff)}
+.saidko.wait{color:var(--sub)}
 </style>
 
 <script>
@@ -1053,7 +1056,7 @@ const aiPrompt = p => `일본어를 배우는 한국인이 아래 상황에서 �
 이것도 자연스러운 표현: ${p.similar}` : ''}
 학습자가 말한 문장: ${p.said}
 일본인이 이 상황에서 들었을 때 뜻이 통하는지, 상황에 맞고 자연스러운지 판단하세요. 모범 답안과 표현이 달라도 뜻이 통하고 자연스러우면 높은 점수를 주세요. 반말·존댓말은 상황에 어울리면 괜찮습니다.
-JSON만 답하세요: {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장 (학습자 문장을 고친 것 또는 모범 답안)"}`;
+JSON만 답하세요: {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장 (학습자 문장을 고친 것 또는 모범 답안)", "meaning": "학습자가 말한 문장의 한국어 해석 (말한 그대로, 자연스러운 한국어로)"}`;
 const graderBase = () => (S.grader || '').replace(/\/+$/, '');
 let AIGRADE = p => S.grader ? fetch(graderBase() + '/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
 // [녹음 방식] 말하기 서버가 연결돼 있으면 아이폰 음성 인식 대신 앱이 직접 녹음하고 서버(Whisper)가 받아 적는다.
@@ -1217,7 +1220,7 @@ function speakQuiz() {
     body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 보고 다시 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${r.myRec ? `<div class="mybtns"><button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button></div>` : ''}${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${(() => { const m = r.known || (ai && ai.meaning) || ''; return m ? `<div class="saidko"><b>해석</b>${esc(m)}</div>` : ai === 'wait' ? '<div class="saidko wait"><b>해석</b>확인하는 중…</div>' : ''; })()}${r.myRec ? `<div class="mybtns"><button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button></div>` : ''}${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
         ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
         ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr, p.detail), 'xans')}
         ${simHTML(p.similar)}
@@ -1251,14 +1254,15 @@ function spkGrade(said) {
   const best = t => Math.max(...cands.map(c => strScore(c, t)));
   const refs = [p.answer, ...(p.similar || []).map(e => e.ja)], scs = refs.map(best), str = Math.max(...scs), hit = scs.indexOf(str);
   let near = null, nearS = 0; p.options.forEach(o => { if (o === p.answer) return; const v = best(o); if (v > nearS) { nearS = v; near = o; } });
-  const res = { myRec: SQ.myRec && SQ.myRecOf === said ? SQ.myRec : null, saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
+  const known = str >= 95 ? (hit === 0 ? (p.translations || {})[p.answer] : ((p.similar || [])[hit - 1] || {}).ko) : '';
+  const res = { known: known || '', myRec: SQ.myRec && SQ.myRecOf === said ? SQ.myRec : null, saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
   SQ.res = res; SQ.scores[SQ.i] = str;
   if (!res.saidFuri) furiOf(said).then(fr => { res.saidFuri = fr; if (SQ && SQ.res === res) speakQuiz(); }).catch(() => {});
   let job = SQ.pre && SQ.pre.item === p && SQ.pre.said === said ? SQ.pre.job : aiJob(p, said); // 미리 시작한 채점이 있으면 그대로 사용
   SQ.pre = null;
   if (job) {
     res.ai = 'wait';
-    Promise.resolve(job).then(v => { const sc = Math.round(+v.score); if (!isFinite(sc)) throw new Error('bad'); res.ai = { score: Math.max(0, Math.min(100, sc)), understood: v.understood, feedback: String(v.feedback || '').slice(0, 300), better: plain(String(v.better || '')).slice(0, 120) }; })
+    Promise.resolve(job).then(v => { const sc = Math.round(+v.score); if (!isFinite(sc)) throw new Error('bad'); res.ai = { score: Math.max(0, Math.min(100, sc)), understood: v.understood, feedback: String(v.feedback || '').slice(0, 300), better: plain(String(v.better || '')).slice(0, 120), meaning: String(v.meaning || '').slice(0, 200) }; })
       .catch(() => { res.ai = { error: true }; })
       .then(() => { const k = SQ.items.indexOf(p); if (k < 0) return; SQ.scores[k] = spkFinal(res); spkSave(p.id, spkFinal(res)); sfx(spkFinal(res) >= 70); if (SQ.res === res) speakQuiz(); });
   } else sfx(str >= 70);

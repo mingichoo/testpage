@@ -23,7 +23,7 @@ const prompt = p => `일본어를 배우는 한국인이 아래 상황에서 일
 모범 답안과 표현이 달라도 뜻이 통하고 자연스러우면 높은 점수를 주세요. 반말·존댓말은 상황에 어울리면 괜찮습니다.
 상황과 전혀 다른 말이면 낮은 점수를 주세요.
 반드시 아래 형식의 JSON 하나만 답하세요. feedback은 반드시 한국어로 쓰세요.
-{"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장"}`;
+{"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장", "meaning": "학습자가 말한 문장의 한국어 해석 (말한 그대로, 자연스러운 한국어로)"}`;
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
 
@@ -38,7 +38,7 @@ function parseGrade(text) {
   const o = JSON.parse(m ? m[0] : text);
   const score = Math.max(0, Math.min(100, Math.round(Number(o.score))));
   if (!Number.isFinite(score)) throw new Error('bad score');
-  return { score, understood: o.understood !== false && o.understood !== 'false', feedback: clip(o.feedback, 300), better: clip(o.better, 120) };
+  return { score, understood: o.understood !== false && o.understood !== 'false', feedback: clip(o.feedback, 300), better: clip(o.better, 120), meaning: clip(o.meaning, 200) };
 }
 
 async function stt(req, env, url) {
