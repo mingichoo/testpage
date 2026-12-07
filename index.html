@@ -461,13 +461,13 @@ const AIDX_READY = (async () => {
   aidxOK = true; prefetchVisible(); if (preItems) preloadQuiz(preItems, preFrom);
 })();
 function getCtx() { if (actx && actx.state === 'closed') actx = null; if (!actx && AC) { try { actx = new AC(); } catch (e) {} } return actx; }
-function resetCtx() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); } } catch (e) {} aSrc = null; try { if (actx) actx.close(); } catch (e) {} actx = null; ALOAD.clear(); }
+function resetCtx() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); } } catch (e) {} aSrc = null; try { if (actx && actx.state !== 'closed') actx.close().catch(() => {}); } catch (e) {} actx = null; ALOAD.clear(); }
 function loadBuf(f) {
   if (micOn) return Promise.reject(new Error('mic'));
   if (ABUF.has(f)) return Promise.resolve(ABUF.get(f));
   if (ALOAD.has(f)) return ALOAD.get(f);
   const ctx = getCtx(); if (!ctx) return Promise.reject();
-  const pr = getRaw(f).then(bl => bl.arrayBuffer()).then(ab => new Promise((ok, ng) => ctx.decodeAudioData(ab, ok, ng))).then(buf => {
+  const pr = getRaw(f).then(bl => bl.arrayBuffer()).then(ab => new Promise((ok, ng) => { const c = getCtx(); if (!c) return ng(new Error('no ctx')); const r = c.decodeAudioData(ab, ok, ng); if (r && r.catch) r.catch(ng); })).then(buf => { // 소리 엔진이 바뀌어도 지금 엔진으로 디코딩
     ABUF.set(f, buf); ALOAD.delete(f);
     if (ABUF.size > 80) ABUF.delete(ABUF.keys().next().value); // 메모리 관리
     return buf;
@@ -557,7 +557,7 @@ function unlockTTS() {
   ttsUnlocked = true;
   setSess(sessType());
   if (USE_WA) {
-    try { const c = getCtx(); if (c) { if (c.state !== 'running') c.resume(); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } prefetchVisible(); } catch (e) {}
+    try { const c = getCtx(); if (c) { if (c.state !== 'running') c.resume().catch(() => {}); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } prefetchVisible(); } catch (e) {}
   } else {
     try { AEL.src = SIL; const pr = AEL.play(); if (pr) pr.catch(() => {}); } catch (e) {}
   }
@@ -579,7 +579,7 @@ function sfx(ok) {
   if (S.sfx === false || micOn) return;
   const c = getCtx(); if (!c) return;
   try {
-    if (c.state !== 'running') c.resume();
+    if (c.state !== 'running') c.resume().catch(() => {});
     clearTimeout(sessT); setSess(sessType());
     const t0 = c.currentTime + 0.01, out = c.createGain(), comp = c.createDynamicsCompressor();
     out.gain.value = ok ? 1.0 : 0.75; comp.threshold.value = -6; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination); // 크게, 찢어지지 않게
@@ -627,6 +627,7 @@ function speak(text, btn) {
       } catch (e) {}
     }
   }
+  if (spkPhase && IOS && S.voice !== 'device') { try { if (!localStorage.getItem('ttsWarn')) { localStorage.setItem('ttsWarn', '1'); toast('녹음이 없는 문장이라 기기 음성으로 읽어요 (무음 모드에선 안 들릴 수 있어요)'); } } catch (e) {} }
   ttsSay(text, btn);
 }
 function ttsSay(text, btn) {
@@ -1031,7 +1032,7 @@ function toWav16k(chunks, sr) {
 }
 const REC = {
   h: null, ctx: null, stream: null, node: null, src: null, chunks: [], t: 0, peak: 0,
-  cleanup() { try { this.node && this.node.disconnect(); this.src && this.src.disconnect(); } catch (e) {} try { this.stream && this.stream.getTracks().forEach(k => k.stop()); } catch (e) {} try { this.ctx && this.ctx.close(); } catch (e) {} this.ctx = this.stream = this.node = this.src = null; clearTimeout(this.t); },
+  cleanup() { try { this.node && this.node.disconnect(); this.src && this.src.disconnect(); } catch (e) {} try { this.stream && this.stream.getTracks().forEach(k => k.stop()); } catch (e) {} try { if (this.ctx && this.ctx.state !== 'closed') this.ctx.close().catch(() => {}); } catch (e) {} this.ctx = this.stream = this.node = this.src = null; clearTimeout(this.t); },
   start(hd) {
     const AC2 = window.AudioContext || window.webkitAudioContext;
     if (!AC2 || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { hd.error('unsupported'); hd.end(); return; }
@@ -1060,6 +1061,7 @@ const REC = {
     const wav = toWav16k(data, sr);
     if (wav.dur < 0.3) { x.error('no-speech'); x.end(); return; }
     if (x.status) x.status('stt');
+    setSess(S.loud === false ? 'auto' : 'playback'); // 녹음이 끝났으니 바로 재생 모드로
     fetch(graderBase() + '/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
       .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(j => { const t = String(j.text || '').trim(); if (t) x.text(t, []); else x.error('no-speech'); })
@@ -1094,7 +1096,7 @@ function spkStart() {
   speakQuiz();
 }
 function spkEnterQ() { spkPhase = 'q'; stopAudio(); if (USE_WA) resetCtx(); setSess(sessType()); }
-function spkEnterR() { spkPhase = 'r'; setSess(sessType()); }
+function spkEnterR() { spkPhase = 'r'; micOn = false; if (USE_WA) resetCtx(); setSess(sessType()); if (USE_WA) { const c = getCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); } }
 function spkStop() { if (SQ && SQ.st === 'listen' && SQ.eng) SQ.eng.stop(); }
 function spkSubState() { const b = document.getElementById('spk-sub'); if (b) b.disabled = !SQ.text.trim(); }
 function spkSave(id, v) { S.spk = S.spk || {}; S.spk[id] = Math.max(S.spk[id] || 0, v); store.save(); }
