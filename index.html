@@ -611,6 +611,7 @@ const store = (() => {
   let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true, voice: 'rec', voiceName: '', spk: {}, grader: '' };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem('nihongo') || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem('nihongo', JSON.stringify(s)); } catch (e) {} };
+  if (!s.loudMig) { s.loud = true; s.loudMig = 1; save(); } // 모든 소리는 무음 모드에서도 나오게 (한 번 다시 켬)
   return { s, save };
 })();
 const S = store.s;
@@ -953,6 +954,8 @@ let STT = SR ? (() => {
     stop() { if (!h) return; try { live ? r.stop() : r.abort(); } catch (e) {} clearTimeout(t); t = setTimeout(done, 1500); } // 끝 신호가 안 와도 멈춤
   };
 })() : null;
+let noMicMsg = () => '이 브라우저는 음성 인식이 안 돼요. 아래에 일본어로 써서 제출해도 돼요';
+let micDeniedMsg = () => IOS ? '마이크가 막혀 있어요. 아이폰 설정 › 앱 › Safari › 마이크를 「허용」으로 바꾸면 다시 묻지 않아요' : '마이크가 막혀 있어요. 브라우저 주소창의 권한 설정에서 마이크를 허용해 주세요';
 const aiPrompt = p => `일본어를 배우는 한국인이 아래 상황에서 일본어로 말했습니다. 음성 인식으로 받아 적은 문장이라 한자·가나 표기 차이, 문장부호, 사소한 인식 오류는 감점하지 마세요.
 상황(한국어): ${p.situation}
 모범 답안: ${p.answer} (${p.translation})
@@ -995,7 +998,7 @@ function speakQuiz() {
   if (!r) {
     const on = SQ.st !== 'idle';
     body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${STT ? '' : 'disabled'}>${ICONS.mic}</button>
-      <div class="hint">${!STT ? '이 브라우저는 음성 인식이 안 돼요. 아래에 일본어로 써서 제출해도 돼요' : SQ.denied ? (IOS ? '마이크가 막혀 있어요. 아이폰 설정 › 앱 › Safari › 마이크를 「허용」으로 바꾸면 다시 묻지 않아요' : '마이크가 막혀 있어요. 브라우저 주소창의 권한 설정에서 마이크를 허용해 주세요') : on ? '듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+      <div class="hint">${!STT ? noMicMsg() : SQ.denied ? micDeniedMsg() : on ? '듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '마이크를 누르고 일본어로 말해 보세요'}</div>
       <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
       <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
     foot = `<div class="fb"><button class="pbtn" data-a="spk-submit" id="spk-sub" ${SQ.text.trim() ? '' : 'disabled'}>제출</button></div>`;
@@ -1048,7 +1051,7 @@ function spkAct(a) {
   if (a === 'spk-home') { spkStop(); home(); }
   else if (a === 'spk-restart' || a === 'spk-again') { spkStop(); spkStart(); }
   else if (a === 'spk-mic') {
-    if (SQ.st !== 'idle') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl) hEl.textContent = '멈추는 중…'; return; }
+    if (SQ.st !== 'idle') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
     if (!STT) return;
     stopAudio(); setSess('play-and-record');
@@ -1058,6 +1061,9 @@ function spkAct(a) {
       error: c => {
         if (/not.?allowed|not_granted/.test(c)) { SQ.denied = true; speakQuiz(); }
         else if (c === 'no-speech') toast('소리가 안 들렸어요. 다시 말해 보세요');
+        else if (c === 'ja_unavailable') toast('일본어 받아쓰기를 쓸 수 없어 기본 언어로 바꿨어요. 마이크를 다시 눌러 주세요');
+        else if (c === 'network') toast('음성 인식 서버에 연결할 수 없어요. 직접 써서 제출해 주세요');
+        else if (c === 'audio-capture') toast('마이크를 찾을 수 없어요');
         else if (c === 'unavailable' || c === 'unsupported') toast('여기서는 일본어 음성 인식을 쓸 수 없어요. 직접 써서 제출해 주세요');
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요');
       },
