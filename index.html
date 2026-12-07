@@ -348,6 +348,12 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .spkl .jp{flex:1;font-weight:700}
 .spkl b{font-variant-numeric:tabular-nums;font-size:15px}
 .gurl{flex:1;max-width:62%;font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--sep);background:var(--cell);color:inherit}
+/* 음성 전체 받기 진행 표시 */
+.dl{margin:10px 16px 0;padding:10px 14px;border-radius:14px;background:var(--cell);font-size:13px;color:var(--sub)}
+.dl .dlt{display:flex;justify-content:space-between;gap:8px}
+.dl .dlt b{color:var(--ink);font-weight:700}
+.dl .dlb{height:6px;border-radius:3px;background:var(--sep);margin-top:6px;overflow:hidden}
+.dl .dlb i{display:block;height:100%;background:#5b86f0;border-radius:3px;transition:width .3s}
 </style>
 
 <script>
@@ -433,13 +439,54 @@ function loadBuf(f) {
 }
 // 음성 파일 원본(mp3)을 메모리에 받아 둠: 같은 파일은 한 번만 내려받음
 const ARAW = new Map(), ARAWP = new Map(), AURL = new Map();
+// 기기 저장소(Cache Storage): 한 번 받은 음성은 앱을 껐다 켜도 남아 있어 바로 재생
+let AUDIO_CACHE = 'caches' in window;
+const ACACHE = 'nihongo-audio-v1';
+let acacheP = null;
+const cacheOpen = () => acacheP || (acacheP = AUDIO_CACHE ? caches.open(ACACHE) : Promise.reject(new Error('no cache')));
+const netAudio = f => fetch('audio/' + f).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+const cachePut = (c, f, bl) => c.put('audio/' + f, new Response(bl, { headers: { 'Content-Type': 'audio/mpeg' } }));
 function getRaw(f) {
   if (ARAW.has(f)) return Promise.resolve(ARAW.get(f));
   if (ARAWP.has(f)) return ARAWP.get(f);
-  const pr = fetch('audio/' + f).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-    .then(bl => { ARAW.set(f, bl); ARAWP.delete(f); return bl; })
+  const pr = cacheOpen().then(c => c.match('audio/' + f)).catch(() => null)
+    .then(hit => hit ? hit.blob() : netAudio(f).then(bl => { cacheOpen().then(c => cachePut(c, f, bl)).catch(() => {}); return bl; }))
+    .then(bl => {
+      ARAW.set(f, bl); ARAWP.delete(f);
+      if (ARAW.size > 300) { const k = ARAW.keys().next().value; ARAW.delete(k); if (AURL.has(k)) { try { URL.revokeObjectURL(AURL.get(k)); } catch (e) {} AURL.delete(k); } } // 메모리 관리 (원본은 기기 저장소에 있음)
+      return bl;
+    })
     .catch(e => { ARAWP.delete(f); throw e; });
   ARAWP.set(f, pr); return pr;
+}
+// 앱을 켜면 녹음 음성 전체를 기기에 받아 둠 (처음 한 번 약 30MB, 이후엔 새로 생긴 음성만)
+const DL = { total: 0, done: 0, run: false, fail: 0, ok: false };
+let dlT = 0;
+function dlUI() {
+  if (dlT) return; // 0.2초마다 한 번만 갱신
+  dlT = setTimeout(() => {
+    dlT = 0;
+    const el = document.getElementById('dl'); if (el) { el.hidden = !DL.run; el.innerHTML = dlHTML(); }
+    const st = document.getElementById('dl-set'); if (st) st.textContent = dlStatus();
+  }, 200);
+}
+const dlHTML = () => `<div class="dlt"><span>음성 미리 받는 중 · 다 받으면 바로 재생돼요</span><b>${DL.done.toLocaleString()} / ${DL.total.toLocaleString()}</b></div><div class="dlb"><i style="width:${DL.total ? DL.done / DL.total * 100 : 0}%"></i></div>`;
+const dlStatus = () => !AUDIO_CACHE ? '이 브라우저는 기기에 저장할 수 없어 필요할 때 받아요' : DL.run ? `받는 중 ${DL.done.toLocaleString()} / ${DL.total.toLocaleString()}` : DL.ok ? `전체 ${DL.total.toLocaleString()}개 받음${DL.fail ? ` (${DL.fail}개 실패, 다음에 다시 받아요)` : ''}` : S.dlAll === false ? '꺼져 있어요 (누를 때마다 받아요)' : '확인 중…';
+async function downloadAll() {
+  if (DL.run || S.dlAll === false || !AUDIO_CACHE) return;
+  await AIDX_READY;
+  const files = [...new Set(Object.values(AIDX))]; if (!files.length) return;
+  let c; try { c = await cacheOpen(); } catch (e) { return; }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {} // 저장소가 지워지지 않게 요청
+  const want = new Set(files), have = new Set();
+  try { (await c.keys()).forEach(k => { const n = decodeURIComponent(new URL(k.url).pathname.split('/').pop()); if (want.has(n)) have.add(n); else c.delete(k).catch(() => {}); }); } catch (e) {}
+  const todo = files.filter(f => !have.has(f));
+  Object.assign(DL, { total: files.length, done: files.length - todo.length, fail: 0, run: todo.length > 0, ok: !todo.length }); dlUI();
+  if (!todo.length) return;
+  let i = 0;
+  const work = async () => { while (i < todo.length && S.dlAll !== false) { const f = todo[i++]; try { const bl = ARAW.get(f) || await netAudio(f); await cachePut(c, f, bl); } catch (e) { DL.fail++; } DL.done++; dlUI(); } };
+  await Promise.all(Array.from({ length: 6 }, work));
+  DL.run = false; DL.ok = true; dlUI();
 }
 // 퀴즈를 시작하면 모든 문제의 음성을 한꺼번에 미리 받아 둠 (지금 문제부터, 동시에 4개씩)
 let preQ = null, preItems = null, preFrom = 0;
@@ -640,6 +687,7 @@ function home() {
     </div>` : '';
   app.innerHTML = `<div class="scrollv"><div class="topbar"><div class="logo jp" role="img" aria-label="にほんご">あ</div><div class="tr"><div class="ms"><div><b>${known}/${total}</b><span>외운 단어</span></div><div><b>${acc}</b><span>정답률</span></div><div><b>${phrasesOf(lv).length - unseen}/${phrasesOf(lv).length}</b><span>푼 회화</span></div></div><button class="gear" data-a="settings" aria-label="설정">${ICONS.gear}</button></div></div>
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
+    <div class="dl" id="dl" ${DL.run ? '' : 'hidden'}>${dlHTML()}</div>
     ${today}
     <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
     <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (STT ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제')}</div>
@@ -686,7 +734,7 @@ setInterval(() => { const d = todayKey().day; if (d !== todayDay) { todayDay = d
 function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
-    <div class="hdr">음성</div><div class="grp"><div class="set"><span>목소리</span><div class="seg mini2"><button class="${S.voice !== 'device' ? 'on' : ''}" data-a="v-rec">Nanami</button><button class="${S.voice === 'device' ? 'on' : ''}" data-a="v-dev">기기 음성</button></div></div>${S.voice === 'device' ? voiceList() : ''}<div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">${S.voice === 'device' ? '기기 음성으로 재생' : 'Nanami 음성 · 무음 모드에서도 재생'}</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">음성</div><div class="grp"><div class="set"><span>목소리</span><div class="seg mini2"><button class="${S.voice !== 'device' ? 'on' : ''}" data-a="v-rec">Nanami</button><button class="${S.voice === 'device' ? 'on' : ''}" data-a="v-dev">기기 음성</button></div></div>${S.voice === 'device' ? voiceList() : ''}<div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>앱 켤 때 음성 전체 받기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px" id="dl-set">${dlStatus()}</small></span><button class="sw ${S.dlAll !== false ? 'on' : ''}" data-a="dl-all" aria-label="앱 켤 때 음성 전체 받기"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">${S.voice === 'device' ? '기기 음성으로 재생' : 'Nanami 음성 · 무음 모드에서도 재생'}</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
     <div class="hdr">말하기 퀴즈 · AI 채점</div><div class="grp"><div class="set"><span>채점 서버 주소</span><input class="gurl" id="grader-url" type="url" inputmode="url" autocomplete="off" placeholder="https://….workers.dev" value="${esc(S.grader || '')}"></div><div class="set"><span style="color:var(--sub);font-size:13px">비워 두면 정답 문장과 글자 비교로만 채점해요. 서버 만드는 법: 저장소 tools/grader/README.md</span></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
@@ -1043,6 +1091,7 @@ app.addEventListener('click', e => {
   else if (a === 'auto') { S.auto = !S.auto; store.save(); settings(); }
   else if (a === 'v-rec' || a === 'v-dev') { S.voice = a === 'v-dev' ? 'device' : 'rec'; store.save(); settings(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); }
   else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
+  else if (a === 'dl-all') { S.dlAll = S.dlAll === false; store.save(); settings(); if (S.dlAll) downloadAll(); }
   else if (a === 'loud') { S.loud = S.loud === false; setSess(S.loud ? 'playback' : 'auto'); store.save(); settings(); }
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
@@ -1079,6 +1128,7 @@ app.addEventListener('click', e => {
 
 app.addEventListener('change', e => { if (e.target.id === 'grader-url') { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) { toast('https:// 로 시작하는 주소를 넣어 주세요'); u = ''; e.target.value = ''; } S.grader = u; store.save(); toast(u ? 'AI 채점을 켰어요' : 'AI 채점을 껐어요'); return; } const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
 home();
+downloadAll();
 })();
 </script>
 </body>
