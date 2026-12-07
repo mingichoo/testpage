@@ -320,6 +320,34 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .modal nav button{flex:1;min-height:44px;color:var(--blue);font-size:17px}
 .modal nav button+button{border-left:1px solid var(--sep);color:var(--red);font-weight:600}
 .modal nav button.mgo{color:var(--blue);font-weight:700}
+/* 말하기 퀴즈 */
+.spk{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 16px 6px}
+.mic{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(180deg,#7ea2ff,#5b86f0);box-shadow:0 4px 0 light-dark(#3f63c4,#2c4a99)}
+.mic svg{width:36px;height:36px}
+.mic.on{background:linear-gradient(180deg,#ff7a6e,#ff3b30);box-shadow:0 4px 0 #b3261e;animation:micp 1.2s ease-in-out infinite}
+@keyframes micp{50%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.mic:disabled{opacity:.35;box-shadow:none}
+.spk .hint{font-size:14px;color:var(--sub);text-align:center;min-height:20px;line-height:1.4}
+.spk textarea{width:100%;min-height:76px;resize:none;border:2px solid var(--sep);border-radius:18px;padding:12px 14px;font:inherit;font-size:18px;font-weight:700;line-height:1.4;background:light-dark(#fff,transparent);color:inherit;font-family:var(--jpf)}
+.spk textarea:focus{outline:none;border-color:#5b86f0}
+.spk .skip{font-size:14px;color:var(--sub);text-decoration:underline;padding:6px;min-height:36px}
+.score{margin:12px 16px 2px;border-radius:24px;padding:16px 18px 14px;text-align:center;background:var(--cell)}
+.score .pct{font-size:52px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.score.ok .pct{color:#2f9a55}.score.ng .pct{color:#e8775c}
+.score .vd{font-size:17px;font-weight:800;margin-top:6px}
+.score .sub2{font-size:13px;color:var(--sub);margin-top:8px;line-height:1.45}
+.score .bar{height:8px;border-radius:4px;background:var(--sep);margin-top:12px;position:relative}
+.score .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.score .bar b{position:absolute;left:70%;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.45}
+.more .said{font-size:17px;font-weight:700;font-family:var(--jpf);margin-bottom:10px;line-height:1.45}
+.more .aifb{font-size:15px;line-height:1.55;margin:0 0 10px}
+.more .near{font-size:14px;line-height:1.5;margin:0 0 10px;color:light-dark(#b0563f,#f0a48f)}
+.spkl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--sep)}
+.spkl:first-of-type{border-top:0}
+.spkl .jp{flex:1;font-weight:700}
+.spkl b{font-variant-numeric:tabular-nums;font-size:15px}
+.gurl{flex:1;max-width:62%;font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--sep);background:var(--cell);color:inherit}
 </style>
 
 <script>
@@ -517,7 +545,7 @@ function toast(msg) { const d = document.createElement('div'); d.className = 'to
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const store = (() => {
-  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true, voice: 'rec', voiceName: '' };
+  let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true, voice: 'rec', voiceName: '', spk: {}, grader: '' };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem('nihongo') || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem('nihongo', JSON.stringify(s)); } catch (e) {} };
   return { s, save };
@@ -533,6 +561,7 @@ const ICONS = {
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   ng: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   badge: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 22l-2.4-1.8-3 .2-.9-2.9-2.5-1.7 1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.6 2.6L16.2 9" fill="none" stroke="#4f7ae0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H9l-5 4z"/><path d="M12 7v4M12 13.5v.5"/></svg>'
 };
@@ -597,7 +626,7 @@ function home() {
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
     ${today}
     <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (STT ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제')}</div>
     <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개` + qProg('오답노트'), !S.wrong.length)}</div>
   </div>`;
   setupToday();
@@ -642,6 +671,7 @@ function settings() {
   app.innerHTML = nav('설정') + `<div class="scrollv">
     <div class="hdr">표시</div><div class="grp"><div class="set"><span>한자 위에 후리가나 표시</span><button class="sw ${S.furi ? 'on' : ''}" data-a="furi" aria-label="후리가나 표시"></button></div><div class="set"><span>발음 자동 재생</span><button class="sw ${S.auto ? 'on' : ''}" data-a="auto" aria-label="발음 자동 재생"></button></div></div>
     <div class="hdr">음성</div><div class="grp"><div class="set"><span>목소리</span><div class="seg mini2"><button class="${S.voice !== 'device' ? 'on' : ''}" data-a="v-rec">Nanami</button><button class="${S.voice === 'device' ? 'on' : ''}" data-a="v-dev">기기 음성</button></div></div>${S.voice === 'device' ? voiceList() : ''}<div class="set"><span>정답·오답 알림음</span><button class="sw ${S.sfx !== false ? 'on' : ''}" data-a="sfx" aria-label="정답 오답 알림음"></button></div><div class="set"><span>무음 모드에서도 소리 내기<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">켜면 상단에 플레이어 표시가 보일 수 있어요</small></span><button class="sw ${S.loud !== false ? 'on' : ''}" data-a="loud" aria-label="무음 모드에서도 소리 내기"></button></div><div class="set"><span>발음 테스트<small style="display:block;color:#8e8e93;font-size:13px;margin-top:2px">${S.voice === 'device' ? '기기 음성으로 재생' : 'Nanami 음성 · 무음 모드에서도 재생'}</small></span><button class="mini" data-a="tts-test">듣기</button></div></div>
+    <div class="hdr">말하기 퀴즈 · AI 채점</div><div class="grp"><div class="set"><span>채점 서버 주소</span><input class="gurl" id="grader-url" type="url" inputmode="url" autocomplete="off" placeholder="https://….workers.dev" value="${esc(S.grader || '')}"></div><div class="set"><span style="color:var(--sub);font-size:13px">비워 두면 정답 문장과 글자 비교로만 채점해요. 서버 만드는 법: 저장소 tools/grader/README.md</span></div></div>
     <div class="hdr">매일 알림 · 오전 10시</div><div class="grp"><div class="set"><span>오늘의 회화 표현 알림</span><button class="mini" data-a="push-on">${pushCfg() ? '다시 설정' : '알림 켜기'}</button></div>${pushPanel()}</div>
     <div class="hdr">문제</div><div class="grp"><div class="set"><span>회화 ${PHRASES.length}문제 · 단어 ${WORDS.length}개</span></div></div>
     <div class="hdr"></div><div class="grp"><button class="row danger" data-a="reset">학습 기록 초기화</button></div>
@@ -827,6 +857,144 @@ function check() {
 }
 
 /* ---------- 이벤트 ---------- */
+/* ---------- 말하기 퀴즈 (회화 퀴즈와 별도) ----------
+   한국어 상황을 보고 마이크로 일본어를 말하면
+   ① 정답 문장과 글자 비교 (기기 안에서 바로)  ② AI 판정 (설정에 채점 서버가 있을 때)
+   으로 점수를 매긴다. 70% 이상이면 '실제 회화에서 사용 가능'. 기록은 S.spk(문제별 최고 점수). */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let STT = SR ? {
+  start(h) {
+    let r; try { r = new SR(); } catch (e) { h.error('unsupported'); h.end(); return; }
+    r.lang = 'ja-JP'; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
+    let fin = '', alts = [], segs = 0;
+    r.onresult = e => {
+      let mid = '';
+      for (let k = e.resultIndex; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; segs++; alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
+      h.text(fin + mid, segs === 1 ? alts : []);
+    };
+    r.onerror = e => h.error(e.error || 'error');
+    r.onend = () => h.end();
+    this.r = r; r.start();
+  },
+  stop() { try { this.r && this.r.stop(); } catch (e) {} }
+} : null;
+const aiPrompt = p => `일본어를 배우는 한국인이 아래 상황에서 일본어로 말했습니다. 음성 인식으로 받아 적은 문장이라 한자·가나 표기 차이, 문장부호, 사소한 인식 오류는 감점하지 마세요.
+상황(한국어): ${p.situation}
+모범 답안: ${p.answer} (${p.translation})
+학습자가 말한 문장: ${p.said}
+일본인이 이 상황에서 들었을 때 뜻이 통하는지, 상황에 맞고 자연스러운지 판단하세요. 모범 답안과 표현이 달라도 뜻이 통하고 자연스러우면 높은 점수를 주세요. 반말·존댓말은 상황에 어울리면 괜찮습니다.
+JSON만 답하세요: {"score": 0~100 정수 (70 이상 = 실제 회화에서 그대로 써도 됨), "understood": true 또는 false (뜻이 통하는지), "feedback": "한국어 1~2문장: 잘한 점이나 고칠 점", "better": "이 상황에 자연스러운 일본어 한 문장 (학습자 문장을 고친 것 또는 모범 답안)"}`;
+let AIGRADE = p => S.grader ? fetch(S.grader, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }) : null;
+// [미리보기 빌드가 여기서 받아쓰기·AI 채점을 바꿔 끼움]
+
+// ① 글자 비교: 가타카나→히라가나, 숫자→한자, 문장부호 제거 후 편집 거리로 % 계산.
+//    정답의 한자는 읽기(후리가나)로도 비교해서, 한자/가나 표기 차이는 감점하지 않음
+const KNUM = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const jn = s => String(s || '').normalize('NFKC').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\d+/g, d => +d <= 10 ? KNUM[+d] : d).replace(/[\s、。,.!?・「」『』（）()~〜…"'’”“]/g, '').toLowerCase();
+function lev(a, b) { const m = a.length, n = b.length; let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const q = [i]; for (let j = 1; j <= n; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[n]; }
+const simPct = (a, b) => { const n = Math.max(a.length, b.length); return n ? Math.max(0, Math.round((1 - lev(a, b) / n) * 100)) : 0; };
+function strScore(said, ans) {
+  const pairs = [...ans.matchAll(RX)].map(m => [jn(m[1]), jn(m[2])]).sort((x, y) => y[0].length - x[0].length);
+  const t1 = jn(said); let t2 = t1; pairs.forEach(([b, r]) => { if (b) t2 = t2.split(b).join(r); });
+  return Math.max(simPct(t1, jn(plain(ans))), simPct(t2, jn(ans.replace(RX, '$2'))));
+}
+function stopAudio() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); aSrc = null; } } catch (e) {} try { if (AEL) AEL.pause(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} aDone(); }
+
+let SQ = null;
+const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.str;
+function spkStart() {
+  const all = phrasesOf(S.level), done = S.spk || {};
+  SQ = { items: [...shuffle(all.filter(p => !(p.id in done))), ...shuffle(all.filter(p => p.id in done))].slice(0, 10), i: 0, text: '', alts: [], st: 'idle', res: null, scores: [] };
+  speakQuiz();
+}
+function spkStop() { if (SQ && SQ.st !== 'idle' && STT) STT.stop(); }
+function spkSubState() { const b = document.getElementById('spk-sub'); if (b) b.disabled = !SQ.text.trim(); }
+function spkSave(id, v) { S.spk = S.spk || {}; S.spk[id] = Math.max(S.spk[id] || 0, v); store.save(); }
+function speakQuiz() {
+  const p = SQ.items[SQ.i]; if (!p) return spkEnd();
+  const r = SQ.res, last = SQ.i + 1 >= SQ.items.length, tr = (p.translations || {})[p.answer] || '';
+  const head = `<div class="qh"><button class="x" data-a="spk-home" aria-label="닫기">${ICONS.x}</button><span class="pill">${ICONS.badge}${SQ.i + 1}<small>/ ${SQ.items.length}</small></span><div class="qr"><button class="rs" data-a="spk-restart" aria-label="처음부터 다시 풀기">처음부터</button><button class="pv off" tabindex="-1" aria-hidden="true">‹ 이전</button></div></div>
+    <div class="qbar"><i style="width:${(SQ.i + (r ? 1 : 0)) / SQ.items.length * 100}%"></i></div>`;
+  const card = `<div class="qc"><span class="clv">${p.category ? esc(p.category) + ' · ' : ''}${p.level}</span><div class="ins">일본어로 말해 보세요</div><div class="ko">${esc(p.situation)}</div></div>`;
+  let body, foot;
+  if (!r) {
+    const on = SQ.st !== 'idle';
+    body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${STT ? '' : 'disabled'}>${ICONS.mic}</button>
+      <div class="hint">${!STT ? '이 브라우저는 음성 인식이 안 돼요. 아래에 일본어로 써서 제출해도 돼요' : on ? '듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+      <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
+      <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
+    foot = `<div class="fb"><button class="pbtn" data-a="spk-submit" id="spk-sub" ${SQ.text.trim() ? '' : 'disabled'}>제출</button></div>`;
+  } else {
+    const fin = spkFinal(r), ok = fin >= 70, ai = r.ai;
+    const aiLine = ai === undefined ? 'AI 판정은 설정에서 켤 수 있어요' : ai === 'wait' ? 'AI가 확인하는 중…' : ai.error ? 'AI 판정을 받지 못했어요' : `AI 판정 ${ai.score}% · ${ai.understood === false ? '뜻이 잘 안 통해요' : '뜻이 통해요'}`;
+    const better = ai && ai.better && jn(ai.better) !== jn(plain(p.answer)) ? ai.better : '';
+    const nearTr = r.near ? (p.translations || {})[r.near] || '' : '';
+    body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 확인하고 따라 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
+      ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
+      <div class="more">
+        ${r.said ? `<h4>내가 말한 문장</h4><div class="said">${esc(r.said)}</div>` : ''}
+        ${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}
+        ${ai && ai.feedback ? `<h4>AI 한마디</h4><p class="aifb">${esc(ai.feedback)}</p>` : ''}
+        ${better ? `<h4>이렇게 말해도 자연스러워요</h4><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}
+        <h4>맞는 표현</h4><div class="ans jp"><span class="tap" data-say="${esc(plain(p.answer))}">${rb(p.answer)}</span>${sayBtn(plain(p.answer))}</div>
+        ${tr ? `<p style="margin-bottom:12px">${esc(tr)}</p>` : ''}
+        <h4>풀이</h4><p class="jp" style="margin-bottom:12px">${rb(p.explanation || '')}</p>
+        ${(p.vocab || []).length ? `<div class="voc"><h4>단어 정리</h4>${p.vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}
+      </div>`;
+    foot = `<div class="fb ${r.skip ? '' : ok ? 'ok' : 'ng'}"><button class="pbtn" data-a="spk-next">${last ? '결과 보기' : '다음'}</button></div>`;
+  }
+  app.innerHTML = head + `<div class="scrollv qbody">${card}${body}</div>${foot}`;
+}
+function spkEnd() {
+  const sc = SQ.items.map((_, k) => SQ.scores[k] || 0), avg = Math.round(sc.reduce((a, b) => a + b, 0) / Math.max(sc.length, 1)), good = sc.filter(v => v >= 70).length;
+  app.innerHTML = `<div class="qh"><button class="x" data-a="spk-home" aria-label="닫기">${ICONS.x}</button><span class="pill">말로 답하기 결과</span></div>
+    <div class="scrollv qbody"><div class="score ${avg >= 70 ? 'ok' : 'ng'}"><div class="pct">${avg}%</div><div class="vd">평균 점수</div><div class="sub2">${sc.length}문제 중 ${good}개가 70% 이상 · 실제 회화에서 사용 가능</div></div>
+    <div class="more">${SQ.items.map((p, k) => `<div class="spkl"><span class="jp tap" data-say="${esc(plain(p.answer))}">${rb(p.answer)}</span><b style="color:${sc[k] >= 70 ? '#2f9a55' : '#e8775c'}">${sc[k]}%</b></div>`).join('')}</div></div>
+    <div class="fb"><button class="pbtn" data-a="spk-again">다시 풀기</button></div>`;
+}
+function spkGrade(said) {
+  const p = SQ.items[SQ.i], cands = [said, ...(said === SQ.text ? SQ.alts : [])];
+  const best = t => Math.max(...cands.map(c => strScore(c, t)));
+  const str = best(p.answer);
+  let near = null, nearS = 0; p.options.forEach(o => { if (o === p.answer) return; const v = best(o); if (v > nearS) { nearS = v; near = o; } });
+  const res = { said, str, near: nearS >= 60 && nearS > str + 10 ? near : null };
+  SQ.res = res; SQ.scores[SQ.i] = str;
+  let job = null; try { job = AIGRADE ? AIGRADE({ situation: p.situation, answer: plain(p.answer), translation: (p.translations || {})[p.answer] || '', said: said.slice(0, 200) }) : null; } catch (e) {}
+  if (job) {
+    res.ai = 'wait';
+    Promise.resolve(job).then(v => { const sc = Math.round(+v.score); if (!isFinite(sc)) throw new Error('bad'); res.ai = { score: Math.max(0, Math.min(100, sc)), understood: v.understood, feedback: String(v.feedback || '').slice(0, 300), better: plain(String(v.better || '')).slice(0, 120) }; })
+      .catch(() => { res.ai = { error: true }; })
+      .then(() => { const k = SQ.items.indexOf(p); if (k < 0) return; SQ.scores[k] = spkFinal(res); spkSave(p.id, spkFinal(res)); sfx(spkFinal(res) >= 70); if (SQ.res === res) speakQuiz(); });
+  } else sfx(str >= 70);
+  spkSave(p.id, str);
+  speakQuiz();
+}
+function spkAct(a) {
+  if (a === 'spk-home') { spkStop(); home(); }
+  else if (a === 'spk-restart' || a === 'spk-again') { spkStop(); spkStart(); }
+  else if (a === 'spk-mic') {
+    if (SQ.st !== 'idle') { spkStop(); return; }
+    if (!STT) return;
+    stopAudio(); setSess('play-and-record');
+    SQ.st = 'listen'; SQ.text = ''; SQ.alts = [];
+    STT.start({
+      text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
+      error: c => {
+        if (/not.?allowed|not_granted/.test(c)) toast('마이크 사용을 허용해 주세요');
+        else if (c === 'no-speech') toast('소리가 안 들렸어요. 다시 말해 보세요');
+        else if (c === 'unavailable' || c === 'unsupported') toast('여기서는 일본어 음성 인식을 쓸 수 없어요. 직접 써서 제출해 주세요');
+        else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요');
+      },
+      end: () => { if (!SQ) return; SQ.st = 'idle'; setSess(S.loud === false ? 'auto' : 'playback'); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
+    });
+    speakQuiz();
+  }
+  else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
+  else if (a === 'spk-skip') { spkStop(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
+  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; speakQuiz(); }
+}
+app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
+
 app.addEventListener('click', e => {
   const sB = e.target.closest('[data-say]');
   if (F && F.dragged && e.target.closest('.fc')) return;
@@ -838,7 +1006,9 @@ app.addEventListener('click', e => {
   if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o]; if (say && !it.speech[it.prompt]) speak(say); return; } // 문제가 한국어(보기가 일본어)일 때만 보기를 눌러 발음, 문제가 일본어면 보기는 무음
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
-  if (a === 'home') home();
+  if (a === 'home') { spkStop(); home(); }
+  else if (a === 'q-speak') spkStart();
+  else if (a.startsWith('spk-')) spkAct(a);
   else if (a === 'flash') flashStart(false);
   else if (a === 'flash-again') flashStart(true);
   else if (a === 'furi') { S.furi = !S.furi; store.save(); applyFuri(); settings(); }
@@ -879,7 +1049,7 @@ app.addEventListener('click', e => {
   }
 });
 
-app.addEventListener('change', e => { const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
+app.addEventListener('change', e => { if (e.target.id === 'grader-url') { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) { toast('https:// 로 시작하는 주소를 넣어 주세요'); u = ''; e.target.value = ''; } S.grader = u; store.save(); toast(u ? 'AI 채점을 켰어요' : 'AI 채점을 껐어요'); return; } const v = e.target.closest('.vsel'); if (!v) return; S.voiceName = v.value; store.save(); pickVoice(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); });
 home();
 })();
 </script>
