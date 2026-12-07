@@ -647,10 +647,12 @@ function ttsSay(text, btn) {
 function toast(msg) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; app.parentElement.appendChild(d); setTimeout(() => d.remove(), 1800); }
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+const DEFAULT_GRADER = 'https://mingi.cnalsrl.workers.dev'; // 밍키의 말하기 서버 (Cloudflare 무료)
 const store = (() => {
   let s = { level: 'N5', known: [], wrong: [], seen: [], stats: {}, furi: true, auto: false, loud: true, sfx: true, voice: 'rec', voiceName: '', spk: {}, grader: '' };
   try { s = Object.assign(s, JSON.parse(localStorage.getItem('nihongo') || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem('nihongo', JSON.stringify(s)); } catch (e) {} };
+  if (!s.graderMig) { if (!s.grader) s.grader = DEFAULT_GRADER; s.graderMig = 1; save(); } // 말하기 서버 자동 연결 (한 번)
   if (!s.loudMig) { s.loud = true; s.loudMig = 1; save(); } // 모든 소리는 무음 모드에서도 나오게 (한 번 다시 켬)
   return { s, save };
 })();
