@@ -435,8 +435,10 @@ function voiceList() {
   if (!vs.length) return '<div class="set"><span style="color:var(--sub);font-size:14px">이 기기에 일본어 음성이 없어요. 아이폰 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성 › 일본어에서 받을 수 있어요.</span></div>';
   return `<div class="set"><span>기기 음성 고르기</span><select class="vsel" aria-label="기기 음성">${vs.map(v => `<option value="${esc(v.name)}" ${jaVoice && jaVoice.name === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div><div class="set"><span style="color:var(--sub);font-size:13px">기기 음성은 무음 모드에서는 소리가 안 날 수 있어요</span></div>`;
 }
-let spkMode = false; // 말하기 퀴즈 화면이면 오디오 모드를 '재생+녹음'으로 고정 (무음 모드에서도 소리 남)
-const sessType = () => spkMode ? 'play-and-record' : S.loud === false ? 'auto' : 'playback';
+// 말로 답하기: 문제(마이크) 화면에서는 아이폰 오디오 모드를 기본값(auto)으로 — '재생 전용' 모드가 아이폰 음성 인식을 막음
+// 정답 확인(결과) 화면에서는 다시 무음 모드에서도 소리 나게(playback)
+let spkPhase = null; // 'q' 문제 화면 · 'r' 결과 화면 · null 말하기 밖
+const sessType = () => spkPhase === 'q' ? 'auto' : S.loud === false ? 'auto' : 'playback';
 function setSess(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} }
 let sessT = 0;
 function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) { try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} } }, 250); }
@@ -1086,8 +1088,11 @@ const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.st
 function spkStart() {
   const all = phrasesOf(S.level), done = S.spk || {};
   SQ = { items: [...shuffle(all.filter(p => !(p.id in done))), ...shuffle(all.filter(p => p.id in done))].slice(0, 10), i: 0, text: '', alts: [], st: 'idle', res: null, scores: [] };
+  spkEnterQ();
   speakQuiz();
 }
+function spkEnterQ() { spkPhase = 'q'; stopAudio(); if (USE_WA) resetCtx(); setSess(sessType()); }
+function spkEnterR() { spkPhase = 'r'; setSess(sessType()); }
 function spkStop() { if (SQ && SQ.st === 'listen' && SQ.eng) SQ.eng.stop(); }
 function spkSubState() { const b = document.getElementById('spk-sub'); if (b) b.disabled = !SQ.text.trim(); }
 function spkSave(id, v) { S.spk = S.spk || {}; S.spk[id] = Math.max(S.spk[id] || 0, v); store.save(); }
@@ -1135,6 +1140,7 @@ function spkEnd() {
     <div class="fb"><button class="pbtn" data-a="spk-again">다시 풀기</button></div>`;
 }
 function spkGrade(said) {
+  spkEnterR();
   const p = SQ.items[SQ.i], cands = [said, ...(said === SQ.text ? SQ.alts : [])];
   const best = t => Math.max(...cands.map(c => strScore(c, t)));
   const refs = [p.answer, ...(p.similar || []).map(e => e.ja)], scs = refs.map(best), str = Math.max(...scs), hit = scs.indexOf(str);
@@ -1152,14 +1158,14 @@ function spkGrade(said) {
   speakQuiz();
 }
 function spkAct(a) {
-  if (a === 'spk-home') { spkStop(); spkMode = false; setSess(sessType()); home(); }
+  if (a === 'spk-home') { spkStop(); spkPhase = null; setSess(sessType()); home(); }
   else if (a === 'spk-restart' || a === 'spk-again') { spkStop(); spkStart(); }
   else if (a === 'spk-mic') {
     if (SQ.st === 'busy') return;
     if (SQ.st === 'listen') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st === 'listen') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
     const eng = micEngine(); if (!eng) return;
-    stopAudio(); micOn = true; setSess('play-and-record');
+    stopAudio(); micOn = true;
     SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = '';
     try { eng.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
@@ -1184,8 +1190,8 @@ function spkAct(a) {
     speakQuiz();
   }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
-  else if (a === 'spk-skip') { spkStop(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
-  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; speakQuiz(); }
+  else if (a === 'spk-skip') { spkStop(); spkEnterR(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
+  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
 
@@ -1200,7 +1206,7 @@ app.addEventListener('click', e => {
   if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o]; if (say && !it.speech[it.prompt]) speak(say); return; } // 문제가 한국어(보기가 일본어)일 때만 보기를 눌러 발음, 문제가 일본어면 보기는 무음
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
-  if (a === 'home') { spkStop(); if (spkMode) { spkMode = false; setSess(sessType()); } home(); }
+  if (a === 'home') { spkStop(); if (spkPhase) { spkPhase = null; setSess(sessType()); } home(); }
   else if (a === 'q-speak') spkStart();
   else if (a.startsWith('spk-')) spkAct(a);
   else if (a === 'flash') flashStart(false);
