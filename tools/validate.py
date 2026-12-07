@@ -63,6 +63,13 @@ for p in phr["phrases"]:
         check_ruby(v.get("word", ""), w)
     for s in opts + [p.get("explanation", "")]:
         check_ruby(s, w)
+    sims = p.get("similar", [])
+    if sims and (len(sims) != 2 or any(not e.get("ja") or not e.get("ko") for e in sims)):
+        errors.append(f"{w}: similar는 ja·ko가 있는 표현 2개")
+    for e in sims:
+        check_ruby(e.get("ja", ""), w)
+        if plain(e.get("ja", "")) in map(plain, opts):
+            errors.append(f"{w}: 비슷한 표현이 보기와 같음 → {plain(e['ja'])}")
     if not p.get("situation") or not p.get("explanation"):
         errors.append(f"{w}: situation/explanation이 비어 있음")
 

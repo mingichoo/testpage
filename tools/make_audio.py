@@ -31,6 +31,8 @@ def items():
     for p in ph:
         for o in p['options']:
             k = plain(o); out.setdefault(k, k)
+        for e in p.get('similar', []):
+            k = plain(e['ja']); out.setdefault(k, k)
         for v in p.get('vocab', []):
             k = plain(v['word']); out[k] = kana(v['word'])
     return out
