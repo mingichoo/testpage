@@ -354,14 +354,27 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .dl .dlt b{color:var(--ink);font-weight:700}
 .dl .dlb{height:6px;border-radius:3px;background:var(--sep);margin-top:6px;overflow:hidden}
 .dl .dlb i{display:block;height:100%;background:#5b86f0;border-radius:3px;transition:width .3s}
-.sims{margin:4px 0 12px}
-.sims h4{margin:0 0 6px;font-size:14px}
-.simr{padding:6px 0;border-top:1px solid var(--sep)}
-.simr:first-of-type{border-top:0}
-.simr .ans{font-size:16px;margin-bottom:2px}
-.simk{font-size:14px;color:var(--sub);line-height:1.4}
-.simn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;background:light-dark(#eef3ff,#1c2740);color:light-dark(#3f63c4,#8fb0ff)}
-.tc-sec .sims{margin-top:4px}
+.xs+.xs{margin-top:18px;padding-top:16px;border-top:1px solid var(--sep)}
+.xs .xh{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;font-weight:800}
+.xs .xh::before{content:'';width:4px;height:15px;border-radius:2px;background:var(--xc,#5b86f0);flex:none}
+.xans{--xc:#34c759}
+.sims{--xc:#af52de}
+.xai{--xc:#ff9500}
+.ansbox{border-radius:14px;padding:10px 12px;background:light-dark(#eaf8ef,#13261a);border:1px solid light-dark(#bfe8cc,#24502f)}
+.xs .ansbox .ans{margin:0}
+.anstr{font-size:15px;margin-top:4px;line-height:1.45}
+.simr{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--grp)}
+.simr+.simr{margin-top:8px}
+.simr .no{width:22px;height:22px;border-radius:50%;background:#af52de;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.xs .simr .ans{font-size:16px;margin:0;line-height:1.45}
+.simk{font-size:14px;color:var(--sub);line-height:1.4;margin-top:2px}
+.simn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;background:light-dark(#f3e8fb,#2e1d3a);color:light-dark(#8e3fc0,#d9a6f5)}
+.xs .voc,.xs .exs{border:0;margin:0;padding:0}
+.xs p{margin:0}
+.xs .bt{font-size:13px;font-weight:700;color:var(--sub);margin:10px 0 4px}
+.tc-sec .xs{margin-bottom:14px}
+.xs>:last-child{margin-bottom:0}
+.xs .aifb,.xs .near{margin:8px 0 0}
 .spk .diag{font-size:12px;color:var(--sub);text-align:center;line-height:1.4;opacity:.85}
 </style>
 
@@ -394,8 +407,12 @@ const rbi = s => { let out = '', last = 0; s.replace(RX, (m, b, r, i) => { out +
 const SPK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const POSC = { '명사':'#007aff','대명사':'#007aff','동사':'#28a745','い형용사':'#ff9500','な형용사':'#ff9500','부사':'#af52de','조사':'#ff2d55','문형':'#30b0c7','표현':'#30b0c7','인사말':'#30b0c7' };
 const posB = p => p ? `<span class="pos" style="--pc:${POSC[p] || '#8e8e93'}">${esc(p)}</span>` : '';
-// 비슷한 표현 (해설에 정답과 함께 2개)
-const simHTML = list => (list || []).length ? `<div class="sims"><h4>비슷한 표현</h4>${list.map(e => `<div class="simr"><div class="ans jp"><span class="tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</span>${sayBtn(plain(e.ja))}</div><div class="simk">${esc(e.ko)}${e.note ? `<span class="simn">${esc(e.note)}</span>` : ''}</div></div>`).join('')}</div>` : '';
+// 해설 섹션: 제목 앞 색 막대 + 섹션 사이 구분선
+const xsec = (title, body, cls = '') => body ? `<section class="xs ${cls}"><h4 class="xh">${title}</h4>${body}</section>` : '';
+const ansBox = (ans, say, tr) => `<div class="ansbox"><div class="ans jp"><span class="tap" data-say="${esc(say)}">${rb(ans)}</span>${sayBtn(say)}</div>${tr ? `<div class="anstr">${esc(tr)}</div>` : ''}</div>`;
+// 비슷한 표현 (정답과 함께 2개, 번호 카드)
+const simHTML = list => (list || []).length ? xsec('비슷한 표현', list.map((e, i) => `<div class="simr"><span class="no">${i + 1}</span><div><div class="ans jp"><span class="tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</span></div><div class="simk">${esc(e.ko)}${e.note ? `<span class="simn">${esc(e.note)}</span>` : ''}</div></div>${sayBtn(plain(e.ja))}</div>`).join(''), 'sims') : '';
+const vocHTML = vocab => (vocab || []).length ? `<div class="voc">${vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : '';
 const sayBtn = (text, cls = '') => `<button class="say ${cls}" data-say="${esc(text)}" aria-label="발음 듣기">${SPK}</button>`;
 let jaVoice = null, curU = null, ttsUnlocked = false, ttsHinted = false;
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -911,11 +928,11 @@ function quiz() {
   }).join('');
   // 자세한 해설 (정답 확인 후, 보기 아래)
   const more = Q.checked ? `<div class="more">
-      ${it.speech[it.answer] ? `<h4>정답</h4><div class="ans jp"><span class="tap" data-say="${esc(it.speech[it.answer])}">${rb(it.answer)}</span>${sayBtn(it.speech[it.answer])}</div>` : ''}
+      ${it.speech[it.answer] ? xsec('정답', ansBox(it.answer, it.speech[it.answer], it.kind === 'phrase' ? (it.notes || {})[it.answer] : ''), 'xans') : ''}
       ${simHTML(it.similar)}
-      ${it.kind === 'phrase' ? `<p class="jp">${rb(it.ex)}</p>` : ''}
-      ${it.vocab.length ? `<div class="voc"><h4>단어 정리</h4>${it.vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}
-      ${(it.examples || []).length ? `<div class="exs"><h4>예문</h4>${it.examples.map((e, i) => `<div class="exr"><span class="no">${i + 1}</span><div class="ej"><b class="jp tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</b><span>${esc(e.ko)}</span></div>${sayBtn(plain(e.ja))}</div>`).join('')}</div>` : ''}
+      ${it.kind === 'phrase' ? xsec('풀이', `<p class="jp">${rb(it.ex)}</p>`) : ''}
+      ${xsec('단어 정리', vocHTML(it.vocab))}
+      ${(it.examples || []).length ? xsec('예문', `<div class="exs">${it.examples.map((e, i) => `<div class="exr"><span class="no">${i + 1}</span><div class="ej"><b class="jp tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</b><span>${esc(e.ko)}</span></div>${sayBtn(plain(e.ja))}</div>`).join('')}</div>`) : ''}
     </div>` : '';
   const last = Q.i + 1 >= Q.items.length;
   const fbText = it.kind === 'word' ? `${plain(it.speech[it.answer] ? it.answer : it.prompt)}는 '${plain(it.speech[it.answer] ? (it.notes[it.answer] || '').split(' · ')[0] : it.answer)}'을 뜻해요.` : ((it.notes || {})[it.answer] ? `'${it.notes[it.answer]}'라는 뜻이에요.` : '');
@@ -1052,16 +1069,12 @@ function speakQuiz() {
     body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 확인하고 따라 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? `<h4>내가 말한 문장</h4><div class="said">${esc(r.said)}</div>` : ''}
-        ${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}
-        ${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}
-        ${ai && ai.feedback ? `<h4>AI 한마디</h4><p class="aifb">${esc(ai.feedback)}</p>` : ''}
-        ${better ? `<h4>이렇게 말해도 자연스러워요</h4><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}
-        <h4>맞는 표현</h4><div class="ans jp"><span class="tap" data-say="${esc(plain(p.answer))}">${rb(p.answer)}</span>${sayBtn(plain(p.answer))}</div>
-        ${tr ? `<p style="margin-bottom:12px">${esc(tr)}</p>` : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said">${esc(r.said)}</div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
+        ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr), 'xans')}
         ${simHTML(p.similar)}
-        <h4>풀이</h4><p class="jp" style="margin-bottom:12px">${rb(p.explanation || '')}</p>
-        ${(p.vocab || []).length ? `<div class="voc"><h4>단어 정리</h4>${p.vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}
+        ${xsec('풀이', `<p class="jp">${rb(p.explanation || '')}</p>`)}
+        ${xsec('단어 정리', vocHTML(p.vocab))}
       </div>`;
     foot = `<div class="fb ${r.skip ? '' : ok ? 'ok' : 'ng'}"><button class="pbtn" data-a="spk-next">${last ? '결과 보기' : '다음'}</button></div>`;
   }
