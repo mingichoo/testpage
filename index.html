@@ -1116,7 +1116,8 @@ const REC = {
     if (x.status) x.status('stt');
     if (x.rec) x.rec(wav.blob); // 내 목소리 다시 듣기용
     setSess(S.loud === false ? 'auto' : 'playback'); // 녹음이 끝났으니 바로 재생 모드로
-    fetch(graderBase() + '/stt', { // 단어 힌트(?hint=)는 받아쓰기를 느리게 해서 보내지 않음 method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
+    // 단어 힌트(?hint=)는 받아쓰기를 느리게 해서 보내지 않음
+    fetch(graderBase() + '/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
       .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(j => { const t = String(j.text || '').trim(); if (t) x.text(t, []); else x.error('no-speech'); })
       .catch(() => x.error('stt-fail'))
