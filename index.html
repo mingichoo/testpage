@@ -570,7 +570,7 @@ const app = document.getElementById('app');
 const applyFuri = () => app.classList.toggle('nofuri', !S.furi);
 applyFuri();
 const wordsOf = lv => lv === '전체' ? WORDS : WORDS.filter(w => w.level === lv);
-const NIGHT = ['이자카야', '바·클럽'];
+const NIGHT = ['이자카야'];
 const phrasesOf = lv => lv === '전체' ? PHRASES : PHRASES.filter(p => p.level === lv);
 
 function wordItem(w, reverse) {
@@ -586,7 +586,7 @@ const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)
 const quizzes = {
   word: lv => shuffle(wordsOf(lv)).slice(0, 10).map((w, i) => wordItem(w, i % 2 === 1)),
   phrase: lv => { const all = phrasesOf(lv); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
-  // 술자리·바·클럽: 이자카야/바·클럽 회화 (레벨 무관, 안 푼 것 먼저)
+  // 술자리: 이자카야 회화 (레벨 무관, 안 푼 것 먼저)
   night: () => { const all = PHRASES.filter(p => NIGHT.includes(p.category)); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
   wrong: () => shuffle(S.wrong.map(id => {
     const raw = id.slice(2);
@@ -1031,7 +1031,7 @@ app.addEventListener('click', e => {
   else if (a === 'q-word') quizStart('word', lvName(S.level) + ' 단어 퀴즈');
   else if (a === 'q-phrase') quizStart('phrase', lvName(S.level) + ' 회화 표현');
   else if (a === 'q-wrong') quizStart('wrong', '오답노트');
-  else if (a === 'q-night') quizStart('night', '술자리 · 바 · 클럽 회화');
+  else if (a === 'q-night') quizStart('night', '술자리 · 이자카야 회화');
   else if (a === 'q-again') quizStart(Q.type, Q.title, true);
   else if (a === 'q-restart') {
     const m = document.createElement('div'); m.className = 'modal';
