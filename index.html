@@ -378,6 +378,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .spk .diag{font-size:12px;color:var(--sub);text-align:center;line-height:1.4;opacity:.85}
 .lvl{width:min(220px,70%);height:8px;border-radius:4px;background:var(--sep);overflow:hidden}
 .lvl i{display:block;height:100%;width:0;background:#ff3b30;border-radius:4px;transition:width .08s}
+.spk .diag.err{color:#e8775c;font-weight:600}
 </style>
 
 <script>
@@ -1103,6 +1104,7 @@ function speakQuiz() {
       <div class="hint">${!eng ? noMicMsg() : busy ? '받아 적는 중…' : SQ.denied ? micDeniedMsg() : on ? '마이크를 켜는 중…' : '마이크를 누르고 일본어로 말해 보세요'}</div>
       ${on && eng === REC ? '<div class="lvl"><i id="spk-lv"></i></div>' : ''}
       ${SQ.diag ? `<div class="diag">${esc(diagText(SQ.diag))}</div>` : ''}
+      ${SQ.err && !on ? `<div class="diag err">마지막 오류: ${esc(SQ.err)} · 엔진: ${SQ.eng === REC ? '녹음(서버)' : '아이폰 음성 인식'}</div>` : ''}
       <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
       <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
     foot = `<div class="fb"><button class="pbtn" data-a="spk-submit" id="spk-sub" ${SQ.text.trim() ? '' : 'disabled'}>제출</button></div>`;
@@ -1158,12 +1160,13 @@ function spkAct(a) {
     SQ.denied = false;
     const eng = micEngine(); if (!eng) return;
     stopAudio(); micOn = true; setSess('play-and-record');
-    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null;
-    eng.start({
+    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = '';
+    try { eng.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
       level: v => { const el = document.getElementById('spk-lv'); if (el) el.style.width = Math.min(100, Math.round(v * 140)) + '%'; },
       status: k => { if (k === 'stt') { SQ.st = 'busy'; micOn = false; speakQuiz(); return; } const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'rec' ? '녹음 중… 다 말했으면 버튼을 한 번 더 눌러요' : k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
       error: c => {
+        SQ.err = String(c || 'error');
         if (/not.?allowed|not_granted/.test(c)) { SQ.denied = true; speakQuiz(); }
         else if (c === 'no-speech') toast('소리가 안 들렸어요. 다시 말해 보세요');
         else if (c === 'ja_unavailable') toast('일본어 받아쓰기를 쓸 수 없어 기본 언어로 바꿨어요. 마이크를 다시 눌러 주세요');
@@ -1177,12 +1180,12 @@ function spkAct(a) {
       },
       diag: v => { SQ.diag = v; const el = document.querySelector('.spk .diag'); if (el) el.textContent = diagText(v); },
       end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(sessType()); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
-    });
+    }); } catch (e) { micOn = false; SQ.st = 'idle'; SQ.err = 'start: ' + (e && (e.name || e.message) || e); setSess(sessType()); }
     speakQuiz();
   }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
   else if (a === 'spk-skip') { spkStop(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
-  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; speakQuiz(); }
+  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; speakQuiz(); }
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
 
