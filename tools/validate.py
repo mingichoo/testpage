@@ -66,6 +66,16 @@ for p in phr["phrases"]:
     sims = p.get("similar", [])
     if sims and (len(sims) != 2 or any(not e.get("ja") or not e.get("ko") for e in sims)):
         errors.append(f"{w}: similar는 ja·ko가 있는 표현 2개")
+    for d in [p.get("detail")] + [e.get("detail") for e in sims]:
+        if d is None: continue
+        if not d.get("parts") or not d.get("build"):
+            errors.append(f"{w}: detail은 parts·build가 필요")
+        for pt in d.get("parts", []):
+            if not pt.get("ja") or not pt.get("meaning"):
+                errors.append(f"{w}: detail part에 ja·meaning 필요")
+            for k in ("ja", "base", "how"):
+                if k in pt: check_ruby(pt[k], w)
+        check_ruby(d.get("build", ""), w)
     for e in sims:
         check_ruby(e.get("ja", ""), w)
         if plain(e.get("ja", "")) in map(plain, opts):

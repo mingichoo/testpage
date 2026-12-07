@@ -1,6 +1,8 @@
 // にほんご 말하기 퀴즈 서버 (Cloudflare Worker · 무료 요금제로 동작)
 //   GET  /       : 연결 확인 ("nihongo-server OK")
 //   POST /stt    : 녹음(wav) → 일본어 받아쓰기 (Workers AI Whisper)            → {text}
+//                  ?hint=단어들 : 이 문제에 나올 만한 단어를 힌트로 줘서 짧은 말도 정확히
+//   GET  /tts?text=… : 녹음 파일이 없는 문장을 일본어 음성(mp3)으로 (Workers AI MeloTTS)
 //   POST /grade  : {situation, answer, translation, similar, said} → 회화로 통하는지 채점
 //                  → {score, understood, feedback, better}
 // Workers AI 바인딩(이름 AI)만 있으면 무료로 동작합니다. (하루 무료 사용량을 넘으면 그날은 멈출 뿐 요금은 없음)
@@ -10,6 +12,7 @@
 const STT_MODEL = '@cf/openai/whisper-large-v3-turbo';
 const LLM_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const CLAUDE_MODEL = 'claude-haiku-5-5';
+const TTS_MODEL = '@cf/myshell-ai/melotts';
 
 const prompt = p => `일본어를 배우는 한국인이 아래 상황에서 일본어로 말했습니다. 음성 인식으로 받아 적은 문장이라 한자·가나 표기 차이, 문장부호, 사소한 인식 오류는 감점하지 마세요.
 상황(한국어): ${p.situation}
@@ -38,18 +41,34 @@ function parseGrade(text) {
   return { score, understood: o.understood !== false && o.understood !== 'false', feedback: clip(o.feedback, 300), better: clip(o.better, 120) };
 }
 
-async function stt(req, env) {
+async function stt(req, env, url) {
+  const hint = clip(url.searchParams.get('hint'), 200);
   const buf = await req.arrayBuffer();
   if (buf.byteLength < 1000) return { text: '' };
   if (buf.byteLength > 4_000_000) throw Object.assign(new Error('too large'), { status: 413 });
   const audio = b64(buf);
   let out;
-  try { out = await env.AI.run(env.STT_MODEL || STT_MODEL, { audio, language: 'ja', task: 'transcribe' }); }
-  catch (e) {
+  try { out = await env.AI.run(env.STT_MODEL || STT_MODEL, { audio, language: 'ja', task: 'transcribe', ...(hint ? { initial_prompt: hint } : {}) }); }
+  catch (e0) { try { out = await env.AI.run(env.STT_MODEL || STT_MODEL, { audio, language: 'ja', task: 'transcribe' }); } catch (e) {
     try { out = await env.AI.run(env.STT_MODEL || STT_MODEL, { audio }); } // 옵션을 못 받는 경우
     catch (e2) { out = await env.AI.run('@cf/openai/whisper', { audio: [...new Uint8Array(buf)] }); } // 예전 모델
-  }
+  } }
   return { text: clip((out && (out.text ?? (out.result && out.result.text))) || '', 300).trim() };
+}
+
+async function tts(url, env) {
+  const text = clip(url.searchParams.get('text'), 200).trim();
+  if (!text) throw Object.assign(new Error('empty'), { status: 400 });
+  let out = null, last = null;
+  for (const lang of ['jp', 'ja']) { // MeloTTS 일본어 코드
+    try { out = await env.AI.run(env.TTS_MODEL || TTS_MODEL, { prompt: text, lang }); if (out) break; } catch (e) { last = e; }
+  }
+  if (!out) throw last || new Error('tts failed');
+  if (out instanceof ReadableStream) return new Uint8Array(await new Response(out).arrayBuffer());
+  if (out instanceof ArrayBuffer) return new Uint8Array(out);
+  if (out instanceof Uint8Array) return out;
+  if (out.audio) return Uint8Array.from(atob(out.audio), c => c.charCodeAt(0));
+  throw new Error('unknown tts output');
 }
 
 async function grade(req, env) {
@@ -87,13 +106,18 @@ export default {
       'Access-Control-Allow-Headers': 'Content-Type',
       'Vary': 'Origin',
     };
-    const path = new URL(req.url).pathname.replace(/\/+$/, '') || '/';
+    const url = new URL(req.url), path = url.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    if (req.method === 'GET' && path === '/tts') {
+      if (!allowed.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
+      try { return new Response(await tts(url, env), { headers: { ...cors, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } }); }
+      catch (e) { return new Response(String(e && e.message || e), { status: e && e.status || 502, headers: cors }); }
+    }
     if (req.method === 'GET') return new Response(env.AI ? 'nihongo-server OK' : 'nihongo-server: Workers AI 바인딩(AI)이 없어요', { headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST' || !allowed.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
     if (!env.AI && !(path !== '/stt' && env.ANTHROPIC_API_KEY)) return new Response('no AI binding', { status: 500, headers: cors });
     try {
-      const body = path === '/stt' ? await stt(req, env) : await grade(req, env); // '/'도 채점 (예전 주소 호환)
+      const body = path === '/stt' ? await stt(req, env, url) : await grade(req, env); // '/'도 채점 (예전 주소 호환)
       return Response.json(body, { headers: cors });
     } catch (e) {
       return new Response(String(e && e.message || e), { status: e && e.status || 502, headers: cors });

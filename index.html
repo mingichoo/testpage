@@ -384,6 +384,27 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .fbtns{display:flex;gap:10px}
 .fbtns .pbtn{flex:1.4}
 .sbtn{flex:1;min-height:52px;border-radius:26px;font-weight:800;font-size:16px;color:var(--ink);background:light-dark(rgba(0,0,0,.07),rgba(255,255,255,.12))}
+.mic.prep{background:linear-gradient(180deg,#ffd27a,#ff9f0a);box-shadow:0 4px 0 #b86e00}
+.dtl{margin-top:10px}
+.dtl summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:12px;background:light-dark(rgba(0,0,0,.05),rgba(255,255,255,.08));font-size:14px;font-weight:700;color:var(--blue);cursor:pointer;font-family:var(--ff)}
+.dtl summary::-webkit-details-marker{display:none}
+.dtl summary i{font-style:normal;font-size:18px;transition:transform .2s}
+.dtl[open] summary i{transform:rotate(90deg)}
+.dbody{display:flex;flex-direction:column;gap:8px;margin-top:10px;font-family:var(--ff)}
+.dp{border-radius:12px;padding:9px 11px;background:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.06));border:1px solid var(--sep)}
+.dp1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dno{width:20px;height:20px;border-radius:50%;background:#5b86f0;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+.dja{font-size:18px;font-weight:700;line-height:1.5}
+.dm{font-size:14.5px;font-weight:600;margin:3px 0 0 28px;line-height:1.4}
+.dp2{display:flex;gap:8px;font-size:13.5px;margin:5px 0 0 28px;line-height:1.5;color:var(--sub)}
+.dp2 b{flex:none;font-size:11.5px;padding:1px 7px;border-radius:6px;background:light-dark(#eef3ff,#1c2740);color:light-dark(#3f63c4,#8fb0ff);height:fit-content;margin-top:2px}
+.dbuild{display:flex;gap:8px;padding:10px 11px;border-radius:12px;background:light-dark(#fff4df,#2d2416);font-size:14px;line-height:1.55}
+.dbuild b{flex:none;font-size:11.5px;padding:1px 7px;border-radius:6px;background:#ff9500;color:#fff;height:fit-content;margin-top:2px}
+.simd{grid-column:1/-1}
+.simr .dtl{margin-top:4px}
+.mybtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mybtn{padding:7px 12px;border-radius:16px;font-size:14px;font-weight:700;background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1));color:var(--ink)}
+.mybtn.on{background:#5b86f0;color:#fff}
 </style>
 
 <script>
@@ -417,9 +438,11 @@ const POSC = { '명사':'#007aff','대명사':'#007aff','동사':'#28a745','い�
 const posB = p => p ? `<span class="pos" style="--pc:${POSC[p] || '#8e8e93'}">${esc(p)}</span>` : '';
 // 해설 섹션: 제목 앞 색 막대 + 섹션 사이 구분선
 const xsec = (title, body, cls = '') => body ? `<section class="xs ${cls}"><h4 class="xh">${title}</h4>${body}</section>` : '';
-const ansBox = (ans, say, tr) => `<div class="ansbox"><div class="ans jp"><span class="tap" data-say="${esc(say)}">${rb(ans)}</span>${sayBtn(say)}</div>${tr ? `<div class="anstr">${esc(tr)}</div>` : ''}</div>`;
+// 자세한 해설: 문장을 단어별 카드로 (뜻 · 기본형 · 어떻게 바뀌었는지) + 어떻게 완성됐는지
+const detailHTML = d => d && (d.parts || []).length ? `<details class="dtl"><summary><span>자세한 해설 보기</span><i>›</i></summary><div class="dbody">${d.parts.map((pt, i) => `<div class="dp"><div class="dp1"><span class="dno">${i + 1}</span><span class="dja jp">${rb(pt.ja)}</span>${posB(pt.pos)}</div><div class="dm">${esc(pt.meaning)}</div>${pt.base ? `<div class="dp2"><b>기본형</b><span class="jp">${rbi(pt.base)}</span></div>` : ''}${pt.how ? `<div class="dp2"><b>변형</b><span class="jp">${rbi(pt.how)}</span></div>` : ''}</div>`).join('')}<div class="dbuild"><b>완성</b><span class="jp">${rbi(d.build || '')}</span></div></div></details>` : '';
+const ansBox = (ans, say, tr, d) => `<div class="ansbox"><div class="ans jp"><span class="tap" data-say="${esc(say)}">${rb(ans)}</span>${sayBtn(say)}</div>${tr ? `<div class="anstr">${esc(tr)}</div>` : ''}${detailHTML(d)}</div>`;
 // 비슷한 표현 (정답과 함께 2개, 번호 카드)
-const simHTML = list => (list || []).length ? xsec('비슷한 표현', list.map((e, i) => `<div class="simr"><span class="no">${i + 1}</span><div><div class="ans jp"><span class="tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</span></div><div class="simk">${esc(e.ko)}${e.note ? `<span class="simn">${esc(e.note)}</span>` : ''}</div></div>${sayBtn(plain(e.ja))}</div>`).join(''), 'sims') : '';
+const simHTML = list => (list || []).length ? xsec('비슷한 표현', list.map((e, i) => `<div class="simr"><span class="no">${i + 1}</span><div><div class="ans jp"><span class="tap" data-say="${esc(plain(e.ja))}">${rb(e.ja)}</span></div><div class="simk">${esc(e.ko)}${e.note ? `<span class="simn">${esc(e.note)}</span>` : ''}</div></div>${sayBtn(plain(e.ja))}${e.detail ? `<div class="simd">${detailHTML(e.detail)}</div>` : ''}</div>`).join(''), 'sims') : '';
 const vocHTML = vocab => (vocab || []).length ? `<div class="voc">${vocab.map(v => `<div class="vr">${posB(v.pos)}<span class="w jp tap" data-say="${esc(plain(v.word))}">${rb(v.word)}</span><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : '';
 const sayBtn = (text, cls = '') => `<button class="say ${cls}" data-say="${esc(text)}" aria-label="발음 듣기">${SPK}</button>`;
 let jaVoice = null, curU = null, ttsUnlocked = false, ttsHinted = false;
@@ -632,8 +655,20 @@ function speak(text, btn) {
       } catch (e) {}
     }
   }
+  if (S.voice !== 'device' && USE_WA && typeof graderBase === 'function' && graderBase()) { serverTTS(text, btn); return; } // 녹음이 없는 문장은 서버 음성으로 (무음 모드에서도 남)
   if (spkPhase && IOS && S.voice !== 'device') { try { if (!localStorage.getItem('ttsWarn')) { localStorage.setItem('ttsWarn', '1'); toast('녹음이 없는 문장이라 기기 음성으로 읽어요 (무음 모드에선 안 들릴 수 있어요)'); } } catch (e) {} }
   ttsSay(text, btn);
+}
+function serverTTS(text, btn) {
+  const k = 'tts:' + text, c = getCtx(); if (c && c.state !== 'running') c.resume().catch(() => {});
+  if (btn) btn.classList.add('on');
+  const want = Symbol(); speak.want = want;
+  const got = ABUF.has(k) ? Promise.resolve(ABUF.get(k)) : fetch(graderBase() + '/tts?text=' + encodeURIComponent(text.slice(0, 200)))
+    .then(r => { if (!r.ok || !/audio/.test(r.headers.get('Content-Type') || '')) throw new Error('tts ' + r.status); return r.arrayBuffer(); })
+    .then(ab => new Promise((ok, ng) => { const cc = getCtx(); if (!cc) return ng(new Error('no ctx')); const pr = cc.decodeAudioData(ab, ok, ng); if (pr && pr.catch) pr.catch(ng); }))
+    .then(b => { ABUF.set(k, b); return b; });
+  got.then(b => { if (speak.want === want) playBuf(b, btn); else if (btn) btn.classList.remove('on'); })
+    .catch(() => { if (btn) btn.classList.remove('on'); if (speak.want === want) ttsSay(text, btn); });
 }
 function ttsSay(text, btn) {
   if (!('speechSynthesis' in window)) { toast('이 브라우저는 음성 재생을 지원하지 않아요'); return; }
@@ -694,7 +729,7 @@ function wordItem(w, reverse) {
   all.forEach(x => notes[x.meaning] = `${x.furigana} · ${x.pos}`);
   return { id: 'w-' + w.id, kind: 'word', level: w.level, prompt: w.furigana, pos: w.pos, sub: '뜻은?', options: shuffle(all.map(x => x.meaning)), answer: w.meaning, ex, speech: { [w.furigana]: w.kana }, notes, vocab, examples: w.examples || [] };
 }
-const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)); return { id: 'p-' + p.id, kind: 'phrase', level: p.level, prompt: p.situation, cat: p.category, sub: '일본어로 뭐라고 할까요?', options: shuffle(p.options), answer: p.answer, ex: p.explanation, speech: sp, notes: p.translations || {}, vocab: p.vocab || [], similar: p.similar || [] }; };
+const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)); return { id: 'p-' + p.id, kind: 'phrase', level: p.level, prompt: p.situation, cat: p.category, sub: '일본어로 뭐라고 할까요?', options: shuffle(p.options), answer: p.answer, ex: p.explanation, speech: sp, notes: p.translations || {}, vocab: p.vocab || [], similar: p.similar || [], detail: p.detail }; };
 const quizzes = {
   word: lv => shuffle(wordsOf(lv)).slice(0, 10).map((w, i) => wordItem(w, i % 2 === 1)),
   phrase: lv => { const all = phrasesOf(lv); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
@@ -725,7 +760,7 @@ function home() {
       <div class="tc-ko">${esc((tp.translations || {})[tp.answer] || '')}</div>
       ${ctx ? `<div class="tc-ctx">${esc(ctx)}</div>` : ''}</div>${sayBtn(plain(tp.answer), 'tcbig')}</div>
       <button class="tc-more" data-a="today" data-k="${k}"><span>해설 · 단어</span><i>›</i></button>
-      ${open ? `<div class="tc-sec">${simHTML(tp.similar)}<div class="tc-box jp">${rbi(tp.explanation)}</div>
+      ${open ? `<div class="tc-sec">${detailHTML(tp.detail)}${simHTML(tp.similar)}<div class="tc-box jp">${rbi(tp.explanation)}</div>
         ${(tp.vocab || []).length ? `<h5 style="margin-top:12px">단어</h5><div class="vlist">${tp.vocab.map(v => `<div class="vrow">${posB(v.pos)}<b class="jp tap" data-say="${esc(plain(v.word))}">${rbi(v.word)}</b><span class="m">${esc(v.meaning)}</span></div>`).join('')}</div>` : ''}</div>` : ''}
     </div>`;
   };
@@ -941,7 +976,7 @@ function quiz() {
   }).join('');
   // 자세한 해설 (정답 확인 후, 보기 아래)
   const more = Q.checked ? `<div class="more">
-      ${it.speech[it.answer] ? xsec('정답', ansBox(it.answer, it.speech[it.answer], it.kind === 'phrase' ? (it.notes || {})[it.answer] : ''), 'xans') : ''}
+      ${it.speech[it.answer] ? xsec('정답', ansBox(it.answer, it.speech[it.answer], it.kind === 'phrase' ? (it.notes || {})[it.answer] : '', it.detail), 'xans') : ''}
       ${simHTML(it.similar)}
       ${it.kind === 'phrase' ? xsec('풀이', `<p class="jp">${rb(it.ex)}</p>`) : ''}
       ${xsec('단어 정리', vocHTML(it.vocab))}
@@ -1058,11 +1093,17 @@ const REC = {
       };
       this.src.connect(this.node); this.node.connect(this.ctx.destination);
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
-      if (this.h.status) this.h.status('rec');
+      if (this.h.status) this.h.status('rec'); // 이제부터 녹음됨
       this.t = setTimeout(() => REC.stop(), 20000); // 최대 20초
+      this.live = true;
     }).catch(e => { const x = this.h; this.h = null; this.cleanup(); if (x) { x.error(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture'); x.end(); } });
   },
   stop() {
+    if (!this.h || this.stopping) return;
+    this.stopping = true; if (this.h.status) this.h.status('tail');
+    setTimeout(() => { this.stopping = false; this.finish(); }, this.stream ? 400 : 0); // 말끝이 잘리지 않게 0.4초 더 녹음
+  },
+  finish() {
     const x = this.h; if (!x) return; this.h = null;
     const data = this.chunks, sr = this.ctx ? this.ctx.sampleRate : 48000, peak = this.peak; this.chunks = []; this.cleanup();
     if (x.diag) x.diag(`확인용 · 녹음 ${data.length ? '✓' : '✗'} · 최대 음량 ${Math.round(peak * 100)}%`);
@@ -1070,8 +1111,9 @@ const REC = {
     const wav = toWav16k(data, sr);
     if (wav.dur < 0.3) { x.error('no-speech'); x.end(); return; }
     if (x.status) x.status('stt');
+    if (x.rec) x.rec(wav.blob); // 내 목소리 다시 듣기용
     setSess(S.loud === false ? 'auto' : 'playback'); // 녹음이 끝났으니 바로 재생 모드로
-    fetch(graderBase() + '/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
+    fetch(graderBase() + '/stt' + (REC.hint ? '?hint=' + encodeURIComponent(REC.hint) : ''), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav.blob })
       .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(j => { const t = String(j.text || '').trim(); if (t) x.text(t, []); else x.error('no-speech'); })
       .catch(() => x.error('stt-fail'))
@@ -1079,6 +1121,12 @@ const REC = {
   }
 };
 const micEngine = () => graderBase() ? REC : STT;
+function sttHint(p) { // 정답·비슷한 표현의 단어들 (조사 제외)
+  const w = [];
+  [p.detail, ...(p.similar || []).map(e => e.detail)].forEach(d => (d && d.parts || []).forEach(pt => { if (pt.pos !== '조사') { const t = plain(pt.ja); if (t && !w.includes(t)) w.push(t); } }));
+  if (!w.length) w.push(plain(p.answer));
+  return w.join('、').slice(0, 150);
+}
 // [미리보기 빌드가 여기서 받아쓰기·AI 채점을 바꿔 끼움]
 
 // ① 글자 비교: 가타카나→히라가나, 숫자→한자, 문장부호 제거 후 편집 거리로 % 계산.
@@ -1152,8 +1200,8 @@ function speakQuiz() {
   let body, foot;
   if (!r) {
     const on = SQ.st === 'listen', busy = SQ.st === 'busy', eng = micEngine();
-    body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${eng && !busy ? '' : 'disabled'}>${ICONS.mic}</button>
-      <div class="hint">${!eng ? noMicMsg() : busy ? '받아 적는 중…' : SQ.denied ? micDeniedMsg() : on ? '마이크를 켜는 중…' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+    body = `<div class="spk"><button class="mic ${on && SQ.live ? 'on' : on ? 'prep' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${eng && !busy ? '' : 'disabled'}>${ICONS.mic}</button>
+      <div class="hint">${!eng ? noMicMsg() : busy ? '받아 적는 중…' : SQ.denied ? micDeniedMsg() : on ? '마이크 준비 중… 잠깐만요' : '마이크를 누르고 일본어로 말해 보세요'}</div>
       ${on && eng === REC ? '<div class="lvl"><i id="spk-lv"></i></div>' : ''}
       ${SQ.diag ? `<div class="diag">${esc(diagText(SQ.diag))}</div>` : ''}
       ${SQ.err && !on ? `<div class="diag err">마지막 오류: ${esc(SQ.err)} · 엔진: ${SQ.eng === REC ? '녹음(서버)' : '아이폰 음성 인식'}</div>` : ''}
@@ -1169,9 +1217,9 @@ function speakQuiz() {
     body = `<div class="score ${ok ? 'ok' : 'ng'}"><div class="pct">${r.skip ? '–' : fin + '%'}</div><div class="vd">${r.skip ? '정답을 보고 다시 말해 봐요' : ok ? '실제 회화에서 사용 가능해요!' : '조금 더 연습해 봐요'}</div>
       ${r.skip ? '' : `<div class="bar"><i style="width:${fin}%;background:${ok ? '#42b866' : '#ec7a5e'}"></i><b></b></div><div class="sub2">정답 문장과 일치 ${r.str}% · ${esc(aiLine)}</div>`}</div>
       <div class="more">
-        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
+        ${r.said ? xsec('내가 말한 문장', `<div class="said jp">${r.saidFuri ? rb(r.saidFuri) : esc(r.said)}</div><div class="mybtns">${r.myRec ? `<button class="mybtn" data-a="spk-myrec">▶ 내 목소리</button>` : ''}<button class="mybtn" data-say="${esc(r.said)}">🔊 일본어 음성</button></div>${r.simHit ? `<p class="aifb">비슷한 표현 「${esc(plain(r.simHit))}」로 말했어요. 이것도 정답이에요!</p>` : ''}${r.near ? `<p class="near">말한 문장은 「${esc(plain(r.near))}」${nearTr ? `(${esc(nearTr)})` : ''}에 더 가까워요.</p>` : ''}`) : ''}
         ${ai && (ai.feedback || better) ? xsec('AI 한마디', `${ai.feedback ? `<p class="aifb">${esc(ai.feedback)}</p>` : ''}${better ? `<div class="bt">이렇게 말해도 자연스러워요</div><div class="ans jp"><span class="tap" data-say="${esc(better)}">${esc(better)}</span>${sayBtn(better)}</div>` : ''}`, 'xai') : ''}
-        ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr), 'xans')}
+        ${xsec('맞는 표현', ansBox(p.answer, plain(p.answer), tr, p.detail), 'xans')}
         ${simHTML(p.similar)}
         ${xsec('풀이', `<p class="jp">${rb(p.explanation || '')}</p>`)}
         ${xsec('단어 정리', vocHTML(p.vocab))}
@@ -1203,7 +1251,7 @@ function spkGrade(said) {
   const best = t => Math.max(...cands.map(c => strScore(c, t)));
   const refs = [p.answer, ...(p.similar || []).map(e => e.ja)], scs = refs.map(best), str = Math.max(...scs), hit = scs.indexOf(str);
   let near = null, nearS = 0; p.options.forEach(o => { if (o === p.answer) return; const v = best(o); if (v > nearS) { nearS = v; near = o; } });
-  const res = { saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
+  const res = { myRec: SQ.myRec && SQ.myRecOf === said ? SQ.myRec : null, saidFuri: SQ.furi && SQ.furiOf === said ? SQ.furi : '', said, str, near: nearS >= 60 && nearS > str + 10 ? near : null, simHit: hit > 0 && str >= 70 ? refs[hit] : null };
   SQ.res = res; SQ.scores[SQ.i] = str;
   if (!res.saidFuri) furiOf(said).then(fr => { res.saidFuri = fr; if (SQ && SQ.res === res) speakQuiz(); }).catch(() => {});
   let job = SQ.pre && SQ.pre.item === p && SQ.pre.said === said ? SQ.pre.job : aiJob(p, said); // 미리 시작한 채점이 있으면 그대로 사용
@@ -1226,11 +1274,12 @@ function spkAct(a) {
     SQ.denied = false;
     const eng = micEngine(); if (!eng) return;
     stopAudio(); micOn = true;
-    SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = '';
+    SQ.myRec = null; SQ.myRecOf = null;
+    SQ.st = 'listen'; SQ.live = eng !== REC; SQ.eng = eng; if (eng === REC) REC.hint = sttHint(SQ.items[SQ.i]); SQ.text = ''; SQ.alts = []; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = '';
     try { eng.start({
-      text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; spkShowText(); spkSubState(); },
+      text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; if (SQ.myRec && !SQ.myRecOf) SQ.myRecOf = SQ.text; spkShowText(); spkSubState(); },
       level: v => { const el = document.getElementById('spk-lv'); if (el) el.style.width = Math.min(100, Math.round(v * 140)) + '%'; },
-      status: k => { if (k === 'stt') { SQ.st = 'busy'; micOn = false; speakQuiz(); return; } const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'rec' ? '녹음 중… 다 말했으면 버튼을 한 번 더 눌러요' : k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
+      status: k => { if (k === 'stt') { SQ.st = 'busy'; micOn = false; speakQuiz(); return; } if (k === 'rec') { SQ.live = true; const mb = document.querySelector('.mic'); if (mb) { mb.classList.remove('prep'); mb.classList.add('on'); } } if (k === 'tail') { const hEl = document.querySelector('.spk .hint'); if (hEl) hEl.textContent = '마무리하는 중…'; return; } const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'rec' ? '🔴 지금 말하세요 · 다 말했으면 버튼을 한 번 더' : k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
       error: c => {
         SQ.err = String(c || 'error');
         if (/not.?allowed|not_granted/.test(c)) { SQ.denied = true; speakQuiz(); }
@@ -1244,6 +1293,7 @@ function spkAct(a) {
         else if (c === 'unavailable' || c === 'unsupported') toast('여기서는 일본어 음성 인식을 쓸 수 없어요. 직접 써서 제출해 주세요');
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요 (' + c + ')');
       },
+      rec: bl => { SQ.myRec = bl; SQ.myRecOf = null; },
       diag: v => { SQ.diag = v; const el = document.querySelector('.spk .diag'); if (el) el.textContent = diagText(v); },
       end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(sessType()); if (!SQ.res && document.getElementById('spk-t')) { speakQuiz(); spkPrefetch(); } }
     }); } catch (e) { micOn = false; SQ.st = 'idle'; SQ.err = 'start: ' + (e && (e.name || e.message) || e); setSess(sessType()); }
@@ -1252,6 +1302,13 @@ function spkAct(a) {
   else if (a === 'spk-edit') { if (SQ.st !== 'idle') return; SQ.edit = true; speakQuiz(); const ta = document.getElementById('spk-t'); if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} } }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
   else if (a === 'spk-skip') { spkStop(); spkEnterR(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
+  else if (a === 'spk-myrec') {
+    const bl = SQ.res && SQ.res.myRec; if (!bl) return;
+    const b = document.querySelector('[data-a="spk-myrec"]');
+    const c = getCtx(); if (!c) return; if (c.state !== 'running') c.resume().catch(() => {});
+    if (SQ.res.myBuf) { playBuf(SQ.res.myBuf, b); return; }
+    bl.arrayBuffer().then(ab => new Promise((ok, ng) => { const pr = getCtx().decodeAudioData(ab, ok, ng); if (pr && pr.catch) pr.catch(ng); })).then(buf => { if (SQ.res) SQ.res.myBuf = buf; playBuf(buf, b); }).catch(() => toast('녹음을 재생하지 못했어요'));
+  }
   else if (a === 'spk-retry') { SQ.pre = null; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; SQ.edit = false; SQ.furi = ''; SQ.furiOf = ''; spkEnterQ(); speakQuiz(); }
   else if (a === 'spk-next') { SQ.pre = null; SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; SQ.err = ''; if (SQ.items[SQ.i]) spkEnterQ(); else spkEnterR(); speakQuiz(); }
 }
