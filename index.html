@@ -362,6 +362,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .simk{font-size:14px;color:var(--sub);line-height:1.4}
 .simn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;background:light-dark(#eef3ff,#1c2740);color:light-dark(#3f63c4,#8fb0ff)}
 .tc-sec .sims{margin-top:4px}
+.spk .diag{font-size:12px;color:var(--sub);text-align:center;line-height:1.4;opacity:.85}
 </style>
 
 <script>
@@ -421,6 +422,7 @@ function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) 
 // Web Audio로 재생: 아이폰 '지금 재생 중' 플레이어가 안 뜨고, 미리 받아둔 소리는 바로 나옴.
 // audioSession 'playback'(iOS 17+)이면 무음 모드에서도 소리가 남. 미지원 기기는 <audio>로 재생.
 let AIDX = {}; let aBtn = null, aSrc = null;
+let micOn = false; // 마이크로 듣는 중이면 소리 엔진을 켜지 않음 (아이폰이 재생 모드로 바꿔 마이크 소리를 막지 않게)
 const SIL = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABQAAAqAAbW1tbW1tbW1tbW1tbW1tbW1tbZKSkpKSkpKSkpKSkpKSkpKSkpKStra2tra2tra2tra2tra2tra2trbb29vb29vb29vb29vb29vb29vb2///////////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUAAAAAAAAAKgvT9A1gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
 const AC = window.AudioContext || window.webkitAudioContext;
 const USE_WA = !!AC && (!IOS || !!navigator.audioSession);
@@ -437,6 +439,7 @@ const AIDX_READY = (async () => {
 function getCtx() { if (actx && actx.state === 'closed') actx = null; if (!actx && AC) { try { actx = new AC(); } catch (e) {} } return actx; }
 function resetCtx() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); } } catch (e) {} aSrc = null; try { if (actx) actx.close(); } catch (e) {} actx = null; ALOAD.clear(); }
 function loadBuf(f) {
+  if (micOn) return Promise.reject(new Error('mic'));
   if (ABUF.has(f)) return Promise.resolve(ABUF.get(f));
   if (ALOAD.has(f)) return ALOAD.get(f);
   const ctx = getCtx(); if (!ctx) return Promise.reject();
@@ -518,6 +521,7 @@ let pfT = 0;
 function prefetchVisible() {
   clearTimeout(pfT);
   pfT = setTimeout(() => {
+    if (micOn) return;
     const seen = new Set();
     document.querySelectorAll('[data-say]').forEach(el => { const f = AIDX[el.dataset.say]; if (f && seen.size < 24) seen.add(f); });
     seen.forEach(f => { if (USE_WA) { if (getCtx()) loadBuf(f).catch(() => {}); } else getRaw(f).catch(() => {}); });
@@ -548,7 +552,7 @@ function playBuf(buf, btn) {
 }
 // 정답/오답 알림음 (합성음, 파일 없음)
 function sfx(ok) {
-  if (S.sfx === false) return;
+  if (S.sfx === false || micOn) return;
   const c = getCtx(); if (!c) return;
   try {
     if (c.state !== 'running') c.resume();
@@ -568,6 +572,7 @@ function sfx(ok) {
   } catch (e) {}
 }
 function speak(text, btn) {
+  if (micOn) { toast('듣는 중에는 재생하지 않아요. 마이크를 먼저 꺼 주세요'); return; }
   if (S.voice !== 'device' && !aidxOK && !AIDX[text]) { // 앱을 막 열어 녹음 목록을 받는 중 → 받은 뒤 재생 (기기 음성으로 새지 않게)
     if (USE_WA) { const c = getCtx(); if (c && c.state !== 'running') c.resume().catch(() => {}); }
     if (btn) btn.classList.add('on');
@@ -941,18 +946,22 @@ function check() {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let STT = SR ? (() => {
   let r = null, h = null, want = false, live = false, base = '', cur = '', alts = [], t = 0, startedAt = 0, gotAudio = false, quick = 0;
+  const ev = { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' };
+  const dg = () => { if (h && h.diag) h.diag(ev); };
   const finish = () => { clearTimeout(t); want = false; live = false; if (!h) return; const x = h; h = null; x.end(); };
   const mk = () => {
     const n = new SR(); n.lang = 'ja-JP'; n.interimResults = true; n.maxAlternatives = 3; n.continuous = true;
-    n.onstart = () => { live = true; if (h && h.status) h.status('listen'); };
-    n.onaudiostart = () => { gotAudio = true; if (h && h.status) h.status('listen'); };
-    n.onspeechstart = () => { if (h && h.status) h.status('speech'); };
+    n.onstart = () => { live = true; ev.start++; dg(); if (h && h.status) h.status('listen'); };
+    n.onaudiostart = () => { gotAudio = true; ev.audio++; dg(); if (h && h.status) h.status('listen'); };
+    n.onsoundstart = () => { ev.sound++; dg(); };
+    n.onspeechstart = () => { ev.speech++; dg(); if (h && h.status) h.status('speech'); };
     n.onresult = e => {
       let fin = '', mid = '';
       for (let k = 0; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; if (e.results.length === 1) alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
+      ev.result++; dg();
       cur = fin + mid; if (h) { h.text(base + cur, !base && e.results.length === 1 ? alts : []); if (h.status) h.status('speech'); }
     };
-    n.onerror = e => { const c = e.error || 'error'; if (c === 'no-speech' || c === 'aborted') return; want = false; if (h) h.error(c); };
+    n.onerror = e => { const c = e.error || 'error'; ev.err = c; dg(); if (c === 'no-speech' || c === 'aborted') return; want = false; if (h) h.error(c); };
     n.onend = () => {
       live = false;
       if (want && h) { // 아이폰이 말 사이 쉼에서 끊어도, 다시 누를 때까지 이어서 듣기
@@ -967,6 +976,7 @@ let STT = SR ? (() => {
   return {
     start(hd) {
       clearTimeout(t); h = hd; want = true; base = ''; cur = ''; alts = []; quick = 0; gotAudio = false; live = false; startedAt = Date.now();
+      Object.assign(ev, { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' }); dg();
       try { if (!r) r = mk(); r.start(); }
       catch (e) { try { r && r.abort(); } catch (x) {} r = mk(); try { r.start(); } catch (e2) { hd.error('busy'); finish(); } }
     },
@@ -999,6 +1009,7 @@ function strScore(said, ans) {
 function stopAudio() { try { if (aSrc) { aSrc.onended = null; aSrc.stop(); aSrc = null; } } catch (e) {} try { if (AEL) AEL.pause(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} aDone(); }
 
 let SQ = null;
+const diagText = v => `확인용 · 마이크 시작 ${v.start ? '✓' : '✗'} · 소리 들어옴 ${v.audio || v.sound ? '✓' : '✗'} · 말소리 ${v.speech ? '✓' : '✗'} · 인식 ${v.result}번${v.err ? ' · 오류 ' + v.err : ''}`;
 
 const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.str;
 function spkStart() {
@@ -1020,6 +1031,7 @@ function speakQuiz() {
     const on = SQ.st !== 'idle';
     body = `<div class="spk"><button class="mic ${on ? 'on' : ''}" data-a="spk-mic" aria-label="${on ? '그만 듣기' : '말하기 시작'}" ${STT ? '' : 'disabled'}>${ICONS.mic}</button>
       <div class="hint">${!STT ? noMicMsg() : SQ.denied ? micDeniedMsg() : on ? '마이크를 켜는 중…' : '마이크를 누르고 일본어로 말해 보세요'}</div>
+      ${SQ.diag ? `<div class="diag">${esc(diagText(SQ.diag))}</div>` : ''}
       <textarea id="spk-t" lang="ja" rows="2" placeholder="말한 문장이 여기에 나와요 (직접 고쳐도 돼요)">${esc(SQ.text)}</textarea>
       <button class="skip" data-a="spk-skip">모르겠어요 · 정답 보기</button></div>`;
     foot = `<div class="fb"><button class="pbtn" data-a="spk-submit" id="spk-sub" ${SQ.text.trim() ? '' : 'disabled'}>제출</button></div>`;
@@ -1077,8 +1089,8 @@ function spkAct(a) {
     if (SQ.st !== 'idle') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
     if (!STT) return;
-    stopAudio(); if (USE_WA) resetCtx(); setSess('auto');
-    SQ.st = 'listen'; SQ.text = ''; SQ.alts = [];
+    stopAudio(); if (USE_WA) resetCtx(); micOn = true; setSess('auto');
+    SQ.st = 'listen'; SQ.text = ''; SQ.alts = []; SQ.diag = null;
     STT.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
       status: k => { const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = k === 'speech' ? '목소리를 듣고 있어요… 다 말했으면 버튼을 한 번 더 눌러요' : '듣고 있어요. 일본어로 말해 보세요 (끝내려면 버튼을 한 번 더)'; },
@@ -1093,13 +1105,14 @@ function spkAct(a) {
         else if (c === 'unavailable' || c === 'unsupported') toast('여기서는 일본어 음성 인식을 쓸 수 없어요. 직접 써서 제출해 주세요');
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요 (' + c + ')');
       },
-      end: () => { if (!SQ) return; SQ.st = 'idle'; setSess(S.loud === false ? 'auto' : 'playback'); if (USE_WA) resetCtx(); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
+      diag: v => { SQ.diag = v; const el = document.querySelector('.spk .diag'); if (el) el.textContent = diagText(v); },
+      end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(S.loud === false ? 'auto' : 'playback'); if (USE_WA) resetCtx(); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
     });
     speakQuiz();
   }
   else if (a === 'spk-submit') { const ta = document.getElementById('spk-t'), said = ((ta && ta.value) || SQ.text).trim(); if (!said) return; spkStop(); spkGrade(said); }
   else if (a === 'spk-skip') { spkStop(); SQ.res = { str: 0, skip: true, said: '' }; SQ.scores[SQ.i] = 0; speakQuiz(); }
-  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; speakQuiz(); }
+  else if (a === 'spk-next') { SQ.i++; SQ.text = ''; SQ.alts = []; SQ.res = null; SQ.diag = null; speakQuiz(); }
 }
 app.addEventListener('input', e => { if (e.target.id === 'spk-t' && SQ) { SQ.text = e.target.value; SQ.alts = []; spkSubState(); } });
 
