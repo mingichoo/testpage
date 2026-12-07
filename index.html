@@ -443,7 +443,7 @@ const posB = p => p ? `<span class="pos" style="--pc:${POSC[p] || '#8e8e93'}">${
 // 해설 섹션: 제목 앞 색 막대 + 섹션 사이 구분선
 const xsec = (title, body, cls = '') => body ? `<section class="xs ${cls}"><h4 class="xh">${title}</h4>${body}</section>` : '';
 // 자세한 해설: 문장을 단어별 카드로 (뜻 · 기본형 · 어떻게 바뀌었는지) + 어떻게 완성됐는지
-const detailBody = d => `${d.parts.map((pt, i) => `<div class="dp"><div class="dp1"><span class="dno">${i + 1}</span><span class="dja jp">${rb(pt.ja)}</span>${posB(pt.pos)}</div><div class="dm">${esc(pt.meaning)}</div>${pt.base ? `<div class="dp2"><b>기본형</b><span class="jp">${rbi(pt.base)}</span></div>` : ''}${pt.how ? `<div class="dp2"><b>변형</b><span class="jp">${rbi(pt.how)}</span></div>` : ''}</div>`).join('')}${d.build ? `<div class="dbuild"><b>완성</b><span class="jp">${rbi(d.build)}</span></div>` : ''}`;
+const detailBody = d => `${d.parts.map((pt, i) => `<div class="dp"><div class="dp1"><span class="dno">${i + 1}</span><span class="dja jp">${rb(pt.ja)}</span>${posB(pt.pos)}</div><div class="dm">${esc(pt.meaning)}</div>${pt.base ? `<div class="dp2"><b>기본형</b><span class="jp">${rbi(pt.base)}</span></div>` : ''}${pt.how ? `<div class="dp2"><b>변형</b><span class="jp">${rbi(pt.how)}</span></div>` : ''}</div>`).join('')}${d.build ? `<div class="dbuild"><b>완성</b><span class="jp">${rbi(d.build)}</span></div>` : ''}${d.sum ? `<div class="dbuild"><b>정리</b><span>${rbi(d.sum)}</span></div>` : ''}`;
 const detailHTML = d => d && (d.parts || []).length ? `<details class="dtl"><summary><span>자세한 해설 보기</span><i>›</i></summary><div class="dbody">${detailBody(d)}</div></details>` : '';
 const ansBox = (ans, say, tr, d) => `<div class="ansbox"><div class="ans jp"><span class="tap" data-say="${esc(say)}">${rb(ans)}</span>${sayBtn(say)}</div>${tr ? `<div class="anstr">${esc(tr)}</div>` : ''}${detailHTML(d)}</div>`;
 // 비슷한 표현 (정답과 함께 2개, 번호 카드)
@@ -1335,7 +1335,7 @@ function loadMyDetail() {
     // 후리가나는 앱의 사전으로 (AI가 붙인 괄호 표기는 무시)
     const strip = t => String(t || '').replace(/\[([^|\]]+)\|[^\]]*\]/g, '$1').replace(/([㐀-鿿豈-﫿々〆]+)[（(][ぁ-ゖァ-ヶー]+[)）]/g, '$1').replace(/[\[\]|]/g, '');
     return Promise.all(parts.map(x => Promise.all([furiOf(strip(x.ja)).catch(() => strip(x.ja)), x.base && strip(x.base) !== strip(x.ja) ? furiOf(strip(x.base)).catch(() => strip(x.base)) : ''])
-      .then(([ja, base]) => ({ ja, base: base || undefined, pos: x.pos, meaning: x.meaning, how: strip(x.how) || undefined })))).then(ps => { const bd = strip(d.build); return (bd ? furiOf(bd).catch(() => bd) : Promise.resolve('')).then(build => ({ parts: ps, build })); });
+      .then(([ja, base]) => ({ ja, base: base || undefined, pos: x.pos, meaning: x.meaning, how: strip(x.how) || undefined })))).then(ps => ({ parts: ps, sum: strip(d.build) || undefined }));
   }).then(d => { r.myDetail = d; }).catch(e => { r.myDetailMsg = /old/.test(e && e.message) ? '서버 코드를 업데이트하면 볼 수 있어요' : 'AI 분석을 받지 못했어요. 잠시 뒤 다시 펼쳐 보세요'; })
     .then(() => { r.myLoading = false; show(); });
 }
