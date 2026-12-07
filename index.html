@@ -965,49 +965,38 @@ function check() {
    ① 정답 문장과 글자 비교 (기기 안에서 바로)  ② AI 판정 (설정에 채점 서버가 있을 때)
    으로 점수를 매긴다. 70% 이상이면 '실제 회화에서 사용 가능'. 기록은 S.spk(문제별 최고 점수). */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-// 음성 인식: 처음 버전(아이폰에서 동작 확인)과 같이 누를 때마다 새로 만들고 한 문장씩(continuous=false) 듣는다.
-// 말이 끊겨 한 문장이 끝나도, 다시 누를 때까지 새 인식을 만들어 이어 듣는다.
+// 음성 인식: 아이폰에서 동작했던 처음 버전과 똑같이 — 누를 때마다 새로 만들고 한 문장(continuous=false)만 듣고 끝.
+// (자동으로 다시 켜기는 하지 않음: 아이폰은 사용자가 누르지 않은 시작을 끊어 버림)
 let STT = SR ? (() => {
-  let r = null, h = null, want = false, base = '', t = 0, quick = 0, startedAt = 0, gotAudio = false;
+  let r = null, h = null, t = 0;
   const ev = { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' };
   const dg = () => { if (h && h.diag) h.diag(ev); };
-  const finish = () => { clearTimeout(t); want = false; r = null; if (!h) return; const x = h; h = null; x.end(); };
-  const run = () => {
-    const n = new SR(); n.lang = 'ja-JP'; n.interimResults = true; n.maxAlternatives = 3; n.continuous = false;
-    const mine = () => n === r; // 예전 인식에서 온 신호는 무시
-    let fin = '', alts = [], segs = 0;
-    n.onstart = () => { if (!mine()) return; ev.start++; dg(); if (h && h.status) h.status('listen'); };
-    n.onaudiostart = () => { if (!mine()) return; gotAudio = true; ev.audio++; dg(); };
-    n.onsoundstart = () => { if (!mine()) return; ev.sound++; dg(); };
-    n.onspeechstart = () => { if (!mine()) return; ev.speech++; dg(); if (h && h.status) h.status('speech'); };
-    n.onresult = e => {
-      if (!mine()) return;
-      let mid = '';
-      for (let k = e.resultIndex; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; segs++; alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
-      ev.result++; dg();
-      if (h) { h.text((base + fin + mid).trim(), !base && segs === 1 ? alts : []); if (h.status) h.status('speech'); }
-    };
-    n.onerror = e => { if (!mine()) return; const c = e.error || 'error'; ev.err = c; dg(); if (c === 'no-speech' || c === 'aborted') return; want = false; if (h) h.error(c); };
-    n.onend = () => {
-      if (!mine()) return;
-      base = (base + fin).trim();
-      if (want && h) { // 한 문장이 끝나도 다시 누를 때까지 새로 만들어 이어 듣기
-        if (!gotAudio && Date.now() - startedAt < 1500) quick++; else quick = 0;
-        if (quick >= 3) { want = false; h.error('no-audio'); }
-        else { gotAudio = false; startedAt = Date.now(); try { run(); return; } catch (e) {} }
-      }
-      finish();
-    };
-    r = n; n.start();
-  };
+  const finish = () => { clearTimeout(t); r = null; if (!h) return; const x = h; h = null; x.end(); };
   return {
     start(hd) {
-      clearTimeout(t); h = hd; want = true; base = ''; quick = 0; gotAudio = false; startedAt = Date.now();
-      Object.assign(ev, { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' }); dg();
+      clearTimeout(t); h = hd; Object.assign(ev, { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' }); dg();
       const old = r; r = null; if (old) { try { old.abort(); } catch (e) {} }
-      try { run(); } catch (e) { hd.error('unsupported'); finish(); }
+      let n; try { n = new SR(); } catch (e) { hd.error('unsupported'); finish(); return; }
+      n.lang = 'ja-JP'; n.interimResults = true; n.maxAlternatives = 3; n.continuous = false;
+      const mine = () => n === r; // 예전 인식에서 온 신호는 무시
+      let fin = '', alts = [], segs = 0;
+      n.onstart = () => { if (!mine()) return; ev.start++; dg(); if (h && h.status) h.status('listen'); };
+      n.onaudiostart = () => { if (!mine()) return; ev.audio++; dg(); };
+      n.onsoundstart = () => { if (!mine()) return; ev.sound++; dg(); };
+      n.onspeechstart = () => { if (!mine()) return; ev.speech++; dg(); if (h && h.status) h.status('speech'); };
+      n.onresult = e => {
+        if (!mine()) return;
+        let mid = '';
+        for (let k = e.resultIndex; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; segs++; alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
+        ev.result++; dg();
+        if (h) h.text(fin + mid, segs === 1 ? alts : []);
+      };
+      n.onerror = e => { if (!mine()) return; ev.err = e.error || 'error'; dg(); if (h) h.error(ev.err); };
+      n.onend = () => { if (mine()) finish(); };
+      r = n;
+      try { n.start(); } catch (e) { hd.error('busy'); finish(); }
     },
-    stop() { if (!h) return; want = false; try { r && r.stop(); } catch (e) {} clearTimeout(t); t = setTimeout(() => { if (h) { const old = r; r = null; try { old && old.abort(); } catch (e) {} finish(); } }, 1500); } // 끝 신호가 안 와도 1.5초 뒤 종료
+    stop() { if (!h) return; try { r && r.stop(); } catch (e) {} clearTimeout(t); t = setTimeout(() => { if (h) { const old = r; r = null; try { old && old.abort(); } catch (e) {} finish(); } }, 1500); } // 끝 신호가 안 와도 1.5초 뒤 종료
   };
 })() : null;
 let noMicMsg = () => '이 브라우저는 음성 인식이 안 돼요. 아래에 일본어로 써서 제출해도 돼요';
@@ -1096,7 +1085,6 @@ const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.st
 function spkStart() {
   const all = phrasesOf(S.level), done = S.spk || {};
   SQ = { items: [...shuffle(all.filter(p => !(p.id in done))), ...shuffle(all.filter(p => p.id in done))].slice(0, 10), i: 0, text: '', alts: [], st: 'idle', res: null, scores: [] };
-  spkMode = true; setSess(sessType());
   speakQuiz();
 }
 function spkStop() { if (SQ && SQ.st === 'listen' && SQ.eng) SQ.eng.stop(); }
@@ -1169,7 +1157,7 @@ function spkAct(a) {
     if (SQ.st === 'listen') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st === 'listen') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
     const eng = micEngine(); if (!eng) return;
-    stopAudio(); micOn = true; setSess(sessType());
+    stopAudio(); micOn = true; setSess('play-and-record');
     SQ.st = 'listen'; SQ.eng = eng; SQ.text = ''; SQ.alts = []; SQ.diag = null;
     eng.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
