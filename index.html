@@ -415,6 +415,8 @@ function voiceList() {
   if (!vs.length) return '<div class="set"><span style="color:var(--sub);font-size:14px">이 기기에 일본어 음성이 없어요. 아이폰 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성 › 일본어에서 받을 수 있어요.</span></div>';
   return `<div class="set"><span>기기 음성 고르기</span><select class="vsel" aria-label="기기 음성">${vs.map(v => `<option value="${esc(v.name)}" ${jaVoice && jaVoice.name === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div><div class="set"><span style="color:var(--sub);font-size:13px">기기 음성은 무음 모드에서는 소리가 안 날 수 있어요</span></div>`;
 }
+let spkMode = false; // 말하기 퀴즈 화면이면 오디오 모드를 '재생+녹음'으로 고정 (무음 모드에서도 소리 남)
+const sessType = () => spkMode ? 'play-and-record' : S.loud === false ? 'auto' : 'playback';
 function setSess(t) { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} }
 let sessT = 0;
 function sessEnd() { clearTimeout(sessT); sessT = setTimeout(() => { if (!aSrc) { try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} } }, 250); }
@@ -531,7 +533,7 @@ try { new MutationObserver(prefetchVisible).observe(document.body, { childList: 
 function unlockTTS() {
   if (ttsUnlocked) return;
   ttsUnlocked = true;
-  setSess(S.loud === false ? 'auto' : 'playback');
+  setSess(sessType());
   if (USE_WA) {
     try { const c = getCtx(); if (c) { if (c.state !== 'running') c.resume(); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } prefetchVisible(); } catch (e) {}
   } else {
@@ -544,7 +546,7 @@ function playBuf(buf, btn) {
   const c = getCtx(); if (c.state !== 'running') c.resume().catch(() => {});
   try { if (aSrc) { aSrc.onended = null; aSrc.stop(); } } catch (e) {}
   aDone();
-  clearTimeout(sessT); setSess(S.loud === false ? 'auto' : 'playback');
+  clearTimeout(sessT); setSess(sessType());
   const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination);
   aBtn = btn || null; if (btn) btn.classList.add('on');
   s.onended = () => { if (aSrc === s) { aSrc = null; aDone(); sessEnd(); } };
@@ -556,7 +558,7 @@ function sfx(ok) {
   const c = getCtx(); if (!c) return;
   try {
     if (c.state !== 'running') c.resume();
-    clearTimeout(sessT); setSess(S.loud === false ? 'auto' : 'playback');
+    clearTimeout(sessT); setSess(sessType());
     const t0 = c.currentTime + 0.01, out = c.createGain(), comp = c.createDynamicsCompressor();
     out.gain.value = ok ? 1.0 : 0.75; comp.threshold.value = -6; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination); // 크게, 찢어지지 않게
     const tone = (f, at, dur, type, f2) => {
@@ -631,7 +633,7 @@ const store = (() => {
   return { s, save };
 })();
 const S = store.s;
-setSess(S.loud === false ? 'auto' : 'playback'); // 무음 모드에서도 소리 (재생 전에 미리 지정해야 적용됨)
+setSess(sessType()); // 무음 모드에서도 소리 (재생 전에 미리 지정해야 적용됨)
 
 const ICONS = {
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>',
@@ -944,43 +946,49 @@ function check() {
    ① 정답 문장과 글자 비교 (기기 안에서 바로)  ② AI 판정 (설정에 채점 서버가 있을 때)
    으로 점수를 매긴다. 70% 이상이면 '실제 회화에서 사용 가능'. 기록은 S.spk(문제별 최고 점수). */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// 음성 인식: 처음 버전(아이폰에서 동작 확인)과 같이 누를 때마다 새로 만들고 한 문장씩(continuous=false) 듣는다.
+// 말이 끊겨 한 문장이 끝나도, 다시 누를 때까지 새 인식을 만들어 이어 듣는다.
 let STT = SR ? (() => {
-  let r = null, h = null, want = false, live = false, base = '', cur = '', alts = [], t = 0, startedAt = 0, gotAudio = false, quick = 0;
+  let r = null, h = null, want = false, base = '', t = 0, quick = 0, startedAt = 0, gotAudio = false;
   const ev = { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' };
   const dg = () => { if (h && h.diag) h.diag(ev); };
-  const finish = () => { clearTimeout(t); want = false; live = false; if (!h) return; const x = h; h = null; x.end(); };
-  const mk = () => {
-    const n = new SR(); n.lang = 'ja-JP'; n.interimResults = true; n.maxAlternatives = 3; n.continuous = true;
-    n.onstart = () => { live = true; ev.start++; dg(); if (h && h.status) h.status('listen'); };
-    n.onaudiostart = () => { gotAudio = true; ev.audio++; dg(); if (h && h.status) h.status('listen'); };
-    n.onsoundstart = () => { ev.sound++; dg(); };
-    n.onspeechstart = () => { ev.speech++; dg(); if (h && h.status) h.status('speech'); };
+  const finish = () => { clearTimeout(t); want = false; r = null; if (!h) return; const x = h; h = null; x.end(); };
+  const run = () => {
+    const n = new SR(); n.lang = 'ja-JP'; n.interimResults = true; n.maxAlternatives = 3; n.continuous = false;
+    const mine = () => n === r; // 예전 인식에서 온 신호는 무시
+    let fin = '', alts = [], segs = 0;
+    n.onstart = () => { if (!mine()) return; ev.start++; dg(); if (h && h.status) h.status('listen'); };
+    n.onaudiostart = () => { if (!mine()) return; gotAudio = true; ev.audio++; dg(); };
+    n.onsoundstart = () => { if (!mine()) return; ev.sound++; dg(); };
+    n.onspeechstart = () => { if (!mine()) return; ev.speech++; dg(); if (h && h.status) h.status('speech'); };
     n.onresult = e => {
-      let fin = '', mid = '';
-      for (let k = 0; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; if (e.results.length === 1) alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
+      if (!mine()) return;
+      let mid = '';
+      for (let k = e.resultIndex; k < e.results.length; k++) { const x = e.results[k]; if (x.isFinal) { fin += x[0].transcript; segs++; alts = Array.from(x, a => a.transcript); } else mid += x[0].transcript; }
       ev.result++; dg();
-      cur = fin + mid; if (h) { h.text(base + cur, !base && e.results.length === 1 ? alts : []); if (h.status) h.status('speech'); }
+      if (h) { h.text((base + fin + mid).trim(), !base && segs === 1 ? alts : []); if (h.status) h.status('speech'); }
     };
-    n.onerror = e => { const c = e.error || 'error'; ev.err = c; dg(); if (c === 'no-speech' || c === 'aborted') return; want = false; if (h) h.error(c); };
+    n.onerror = e => { if (!mine()) return; const c = e.error || 'error'; ev.err = c; dg(); if (c === 'no-speech' || c === 'aborted') return; want = false; if (h) h.error(c); };
     n.onend = () => {
-      live = false;
-      if (want && h) { // 아이폰이 말 사이 쉼에서 끊어도, 다시 누를 때까지 이어서 듣기
+      if (!mine()) return;
+      base = (base + fin).trim();
+      if (want && h) { // 한 문장이 끝나도 다시 누를 때까지 새로 만들어 이어 듣기
         if (!gotAudio && Date.now() - startedAt < 1500) quick++; else quick = 0;
         if (quick >= 3) { want = false; h.error('no-audio'); }
-        else { base = (base + cur).trim(); cur = ''; startedAt = Date.now(); try { n.start(); return; } catch (e) {} }
+        else { gotAudio = false; startedAt = Date.now(); try { run(); return; } catch (e) {} }
       }
       finish();
     };
-    return n;
+    r = n; n.start();
   };
   return {
     start(hd) {
-      clearTimeout(t); h = hd; want = true; base = ''; cur = ''; alts = []; quick = 0; gotAudio = false; live = false; startedAt = Date.now();
+      clearTimeout(t); h = hd; want = true; base = ''; quick = 0; gotAudio = false; startedAt = Date.now();
       Object.assign(ev, { start: 0, audio: 0, sound: 0, speech: 0, result: 0, err: '' }); dg();
-      try { if (!r) r = mk(); r.start(); }
-      catch (e) { try { r && r.abort(); } catch (x) {} r = mk(); try { r.start(); } catch (e2) { hd.error('busy'); finish(); } }
+      const old = r; r = null; if (old) { try { old.abort(); } catch (e) {} }
+      try { run(); } catch (e) { hd.error('unsupported'); finish(); }
     },
-    stop() { if (!h) return; want = false; try { live ? r.stop() : r.abort(); } catch (e) {} clearTimeout(t); t = setTimeout(finish, 1500); } // 마지막 말까지 받고 끝, 끝 신호가 안 와도 1.5초 뒤 종료
+    stop() { if (!h) return; want = false; try { r && r.stop(); } catch (e) {} clearTimeout(t); t = setTimeout(() => { if (h) { const old = r; r = null; try { old && old.abort(); } catch (e) {} finish(); } }, 1500); } // 끝 신호가 안 와도 1.5초 뒤 종료
   };
 })() : null;
 let noMicMsg = () => '이 브라우저는 음성 인식이 안 돼요. 아래에 일본어로 써서 제출해도 돼요';
@@ -1015,6 +1023,7 @@ const spkFinal = r => r.ai && typeof r.ai.score === 'number' ? r.ai.score : r.st
 function spkStart() {
   const all = phrasesOf(S.level), done = S.spk || {};
   SQ = { items: [...shuffle(all.filter(p => !(p.id in done))), ...shuffle(all.filter(p => p.id in done))].slice(0, 10), i: 0, text: '', alts: [], st: 'idle', res: null, scores: [] };
+  spkMode = true; setSess(sessType());
   speakQuiz();
 }
 function spkStop() { if (SQ && SQ.st !== 'idle' && STT) STT.stop(); }
@@ -1083,13 +1092,13 @@ function spkGrade(said) {
   speakQuiz();
 }
 function spkAct(a) {
-  if (a === 'spk-home') { spkStop(); home(); }
+  if (a === 'spk-home') { spkStop(); spkMode = false; setSess(sessType()); home(); }
   else if (a === 'spk-restart' || a === 'spk-again') { spkStop(); spkStart(); }
   else if (a === 'spk-mic') {
     if (SQ.st !== 'idle') { spkStop(); const hEl = document.querySelector('.spk .hint'); if (hEl && SQ.st !== 'idle') hEl.textContent = '멈추는 중…'; return; }
     SQ.denied = false;
     if (!STT) return;
-    stopAudio(); if (USE_WA) resetCtx(); micOn = true; setSess('auto');
+    stopAudio(); micOn = true; setSess(sessType());
     SQ.st = 'listen'; SQ.text = ''; SQ.alts = []; SQ.diag = null;
     STT.start({
       text: (t, alts) => { SQ.text = t.trim(); SQ.alts = alts || []; const ta = document.getElementById('spk-t'); if (ta) ta.value = SQ.text; spkSubState(); },
@@ -1106,7 +1115,7 @@ function spkAct(a) {
         else if (!/aborted|stopped|viewer_stopped|hidden|dismissed/.test(c || '')) toast('음성 인식이 잘 안 됐어요. 다시 해 보세요 (' + c + ')');
       },
       diag: v => { SQ.diag = v; const el = document.querySelector('.spk .diag'); if (el) el.textContent = diagText(v); },
-      end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(S.loud === false ? 'auto' : 'playback'); if (USE_WA) resetCtx(); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
+      end: () => { micOn = false; if (!SQ) return; SQ.st = 'idle'; setSess(sessType()); if (!SQ.res && document.getElementById('spk-t')) speakQuiz(); }
     });
     speakQuiz();
   }
@@ -1127,7 +1136,7 @@ app.addEventListener('click', e => {
   if (oB) { const it = Q.items[Q.i], o = it.options[+oB.dataset.o]; if (!Q.checked) { Q.sel = o; quiz(); } else if (o !== Q.sel) { Q.sel = o; Q.ans[Q.i] = o; quiz(); } const say = it.speech[o]; if (say && !it.speech[it.prompt]) speak(say); return; } // 문제가 한국어(보기가 일본어)일 때만 보기를 눌러 발음, 문제가 일본어면 보기는 무음
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
-  if (a === 'home') { spkStop(); home(); }
+  if (a === 'home') { spkStop(); if (spkMode) { spkMode = false; setSess(sessType()); } home(); }
   else if (a === 'q-speak') spkStart();
   else if (a.startsWith('spk-')) spkAct(a);
   else if (a === 'flash') flashStart(false);
@@ -1137,7 +1146,7 @@ app.addEventListener('click', e => {
   else if (a === 'v-rec' || a === 'v-dev') { S.voice = a === 'v-dev' ? 'device' : 'rec'; store.save(); settings(); speak('こんにちは。にほんごの べんきょうを はじめましょう。'); }
   else if (a === 'sfx') { S.sfx = S.sfx === false; store.save(); settings(); if (S.sfx) sfx(true); }
   else if (a === 'dl-all') { S.dlAll = S.dlAll === false; store.save(); settings(); if (S.dlAll) downloadAll(); }
-  else if (a === 'loud') { S.loud = S.loud === false; setSess(S.loud ? 'playback' : 'auto'); store.save(); settings(); }
+  else if (a === 'loud') { S.loud = S.loud === false; setSess(sessType()); store.save(); settings(); }
   else if (a === 'settings') settings();
   else if (a === 'push-on') pushOn();
   else if (a === 'push-copy') { const ta = document.getElementById('pcfg'); try { navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요'), () => { ta.select(); toast('길게 눌러 복사해 주세요'); }); } catch (e) { ta.select(); } }
