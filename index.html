@@ -122,6 +122,11 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tc-top{display:flex;align-items:center;justify-content:space-between;font-size:14px}
 .tc-top b{color:var(--blue)}
 .tc-top span{color:var(--sub);margin-left:6px}
+.tc-nav{display:flex;gap:6px;flex:none}
+.tc-top>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tc-nav button{font-size:13px;font-weight:700;color:var(--blue);background:light-dark(#fff,rgba(255,255,255,.08));padding:5px 10px;border-radius:12px;min-height:30px}
+.tc-nav button:disabled{opacity:.35}
+.tc-nav .tnow{color:#fff;background:var(--blue)}
 .tc-lv{font-size:12px;font-weight:700;color:var(--blue);background:light-dark(#fff,rgba(255,255,255,.08));padding:3px 9px;border-radius:10px}
 .tc-main{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:6px}
 .tc-txt{flex:1;min-width:0}
@@ -750,13 +755,14 @@ const quizzes = {
 function nav(title) { return `<div class="nav"><button class="back" data-a="home">‹ 홈</button><div class="t">${esc(title)}</div></div>`; }
 
 /* ---------- 홈 ---------- */
+const SPEAK_MENU = false; // 말로 답하기 메뉴 (나중에 다시 켤 때 true)
 function home() {
   const lv = S.level, total = wordsOf(lv).length, known = wordsOf(lv).filter(w => S.known.includes(w.id)).length;
   const unseen = phrasesOf(lv).filter(p => !S.seen.includes(p.id)).length;
   const ls = lv === '전체' ? TEST : [lv], t = ls.reduce((a, l) => a + (S.stats[l + '.total'] || 0), 0), c = ls.reduce((a, l) => a + (S.stats[l + '.correct'] || 0), 0), acc = t ? Math.round(c / t * 100) + '%' : '-';
   const qProg = t => { try { const v = JSON.parse(localStorage.getItem(qKey(t)) || 'null'); return v && v.i < v.items.length && (v.i > 0 || v.checked) ? ` · <i class="qprog">풀던 중 ${v.i + 1}/${v.items.length}</i>` : ''; } catch (e) { return ''; } };
   const row = (a, ic, col, title, sub, dis) => `<button class="row" data-a="${a}" ${dis ? 'disabled' : ''}><span class="ic" style="background:${col}">${ICONS[ic]}</span><span class="tx"><b>${title}</b><span>${sub}</span></span><span class="chev">›</span></button>`;
-  const tps = todayPhrases(), td = todayDate();
+  const tps = todayPhrases(3, tOff), td = todayKey(tOff);
   const tItem = (tp, k) => {
     const ctx = tp.situation.replace(/"[^"]*"/g, '').trim(), open = todayOpen === k;
     return `<div class="ti ${open ? 'open' : ''}">
@@ -770,7 +776,7 @@ function home() {
     </div>`;
   };
   const today = tps.length ? `<div class="tc">
-      <div class="tc-top"><div><b>오늘의 회화 표현</b><span>${td.m}월 ${td.d}일</span></div><span class="tc-lv">매일 오전 10시 업데이트</span></div>
+      <div class="tc-top"><div><b>${tOff ? (tOff === -1 ? '어제 표현' : (-tOff) + '일 전 표현') : '오늘의 회화 표현'}</b><span>${td.m}월 ${td.d}일</span></div><div class="tc-nav"><button data-a="t-prev" aria-label="전날" ${tOff <= -T_BACK ? 'disabled' : ''}>‹ 전날</button>${tOff ? '<button data-a="t-next" aria-label="다음 날">다음 ›</button><button class="tnow" data-a="t-now">오늘</button>' : ''}</div></div>
       <div class="tcs">${tps.map(tItem).join('')}</div>
       <div class="tdots">${tps.map((_, k) => `<i class="${k === tIdx ? 'on' : ''}"></i>`).join('')}</div>
     </div>` : '';
@@ -779,14 +785,14 @@ function home() {
     <div class="dl" id="dl" ${DL.run ? '' : 'hidden'}>${dlHTML()}</div>
     ${today}
     <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (micEngine() ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제')}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${SPEAK_MENU && row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (micEngine() ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제') || ''}</div>
     <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개` + qProg('오답노트'), !S.wrong.length)}</div>
   </div>`;
   setupToday();
 }
 
 /* ---------- 오늘의 회화 표현 (날짜마다 바뀜) ---------- */
-let todayOpen = -1, tIdx = 0, tTimer = 0, tTouch = 0;
+let todayOpen = -1, tIdx = 0, tTimer = 0, tTouch = 0, tOff = 0; const T_BACK = 30; // tOff: 0=오늘, -1=어제 … 최대 30일 전
 // 옆으로 넘기기 + 20초마다 자동으로 다음 표현
 function setupToday() {
   clearInterval(tTimer);
@@ -807,17 +813,17 @@ function setupToday() {
   }, 20000);
 }
 // 한국 시간 오전 10시에 하루가 바뀜 (알림 보내는 시각과 같음)
-function todayKey() { const k = new Date(Date.now() + (9 - 10) * 3600e3); return { day: Math.floor(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) / 864e5), m: k.getUTCMonth() + 1, d: k.getUTCDate() }; }
+function todayKey(off = 0) { const k = new Date(Date.now() + (9 - 10) * 3600e3 + off * 864e5); return { day: Math.floor(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) / 864e5), m: k.getUTCMonth() + 1, d: k.getUTCDate() }; }
 function todayDate() { return todayKey(); }
-function todayPhrases(n = 3) {
+function todayPhrases(n = 3, off = 0) {
   if (!PHRASES.length) return [];
-  const { day } = todayKey(), sorted = PHRASES.slice().sort((a, b) => a.id < b.id ? -1 : 1), L = sorted.length, out = [];
+  const { day } = todayKey(off), sorted = PHRASES.slice().sort((a, b) => a.id < b.id ? -1 : 1), L = sorted.length, out = [];
   for (let k = 0; out.length < Math.min(n, L) && k < n * 10; k++) { const p = sorted[((day * n + k) * 37) % L]; if (!out.includes(p)) out.push(p); }
   return out;
 }
 // 열어둔 채로 오전 10시가 지나면 새 표현으로
 let todayDay = todayKey().day;
-setInterval(() => { const d = todayKey().day; if (d !== todayDay) { todayDay = d; todayOpen = -1; tIdx = 0; if (document.querySelector('.tc')) home(); } }, 60e3);
+setInterval(() => { const d = todayKey().day; if (d !== todayDay) { todayDay = d; todayOpen = -1; tIdx = 0; tOff = 0; if (document.querySelector('.tc')) home(); } }, 60e3);
 
 /* ---------- 설정 ---------- */
 function settings() {
@@ -1372,6 +1378,7 @@ app.addEventListener('click', e => {
   else if (a === 'push-test') { navigator.serviceWorker.ready.then(r => r.showNotification('알림 테스트', { body: '알림이 잘 켜졌어요! 매일 오전 10시에 만나요.', icon: 'icon-180.png' })).catch(() => toast('테스트 알림을 띄우지 못했어요')); }
   else if (a === 'sheet') { Q.sheet = true; quiz(); }
   else if (a === 'sheet-x') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; Q.sheet = false; quiz(); }
+  else if (a === 't-prev' || a === 't-next' || a === 't-now') { tOff = a === 't-now' ? 0 : Math.min(0, Math.max(-T_BACK, tOff + (a === 't-prev' ? -1 : 1))); todayOpen = -1; tIdx = 0; tTouch = Date.now(); home(); }
   else if (a === 'today') { const k = +b.dataset.k; todayOpen = todayOpen === k ? -1 : k; tIdx = k; home(); }
   else if (a === 'only') { F.only = !F.only; flashStart(true); }
   else if (a === 'flip') { F.flip = !F.flip; flash(); }
