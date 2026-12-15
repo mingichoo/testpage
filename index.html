@@ -728,6 +728,7 @@ const applyFuri = () => app.classList.toggle('nofuri', !S.furi);
 applyFuri();
 const wordsOf = lv => lv === '전체' ? WORDS : WORDS.filter(w => w.level === lv);
 const NIGHT = ['이자카야'];
+const QN = 30; // 퀴즈 한 번에 푸는 문제 수
 const phrasesOf = lv => lv === '전체' ? PHRASES : PHRASES.filter(p => p.level === lv);
 
 function wordItem(w, reverse) {
@@ -741,10 +742,10 @@ function wordItem(w, reverse) {
 }
 const phraseItem = p => { const sp = {}; p.options.forEach(o => sp[o] = plain(o)); return { id: 'p-' + p.id, kind: 'phrase', level: p.level, prompt: p.situation, cat: p.category, sub: '일본어로 뭐라고 할까요?', options: shuffle(p.options), answer: p.answer, ex: p.explanation, speech: sp, notes: p.translations || {}, vocab: p.vocab || [], similar: p.similar || [], detail: p.detail }; };
 const quizzes = {
-  word: lv => shuffle(wordsOf(lv)).slice(0, 10).map((w, i) => wordItem(w, i % 2 === 1)),
-  phrase: lv => { const all = phrasesOf(lv); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
+  word: lv => shuffle(wordsOf(lv)).slice(0, QN).map((w, i) => wordItem(w, i % 2 === 1)),
+  phrase: lv => { const all = phrasesOf(lv); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, QN).map(phraseItem); },
   // 술자리: 이자카야 회화 (레벨 무관, 안 푼 것 먼저)
-  night: () => { const all = PHRASES.filter(p => NIGHT.includes(p.category)); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, 10).map(phraseItem); },
+  night: () => { const all = PHRASES.filter(p => NIGHT.includes(p.category)); return [...shuffle(all.filter(p => !S.seen.includes(p.id))), ...shuffle(all.filter(p => S.seen.includes(p.id)))].slice(0, QN).map(phraseItem); },
   wrong: () => shuffle(S.wrong.map(id => {
     const raw = id.slice(2);
     if (id[0] === 'w') { const w = WORDS.find(x => x.id === raw); return w && wordItem(w, Math.random() < .5); }
@@ -784,8 +785,8 @@ function home() {
     <div class="seg">${LEVELS.map(l => `<button class="${l === lv ? 'on' : ''}" data-lv="${l}">${l}</button>`).join('')}</div>
     <div class="dl" id="dl" ${DL.run ? '' : 'hidden'}>${dlHTML()}</div>
     ${today}
-    <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · 10문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
-    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${SPEAK_MENU && row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (micEngine() ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제') || ''}</div>
+    <div class="hdr">단어</div><div class="grp">${row('flash', 'card', 'var(--orange)', '단어 암기', '카드를 넘기며 외우기')}${row('q-word', 'book', 'var(--blue)', '단어 퀴즈', '5지선다 · ' + QN + '문제' + qProg(lvName(S.level) + ' 단어 퀴즈'))}</div>
+    <div class="hdr">회화 표현</div><div class="grp">${row('q-phrase', 'bubble', 'var(--green)', '이럴 땐 뭐라고 할까?', `${QN}문제 · 안 푼 문제 ${unseen}개 · 전체 ${phrasesOf(lv).length}개` + qProg(lvName(S.level) + ' 회화 표현'))}${SPEAK_MENU && row('q-speak', 'mic', 'light-dark(#af52de,#bf5af2)', '말로 답하기', (micEngine() ? '마이크로 말하고 채점' : '일본어로 써서 채점') + ' · 10문제') || ''}</div>
     <div class="hdr">복습</div><div class="grp">${row('q-wrong', 'warn', 'var(--red)', '오답노트', `틀린 문제 ${S.wrong.length}개` + qProg('오답노트'), !S.wrong.length)}</div>
   </div>`;
   setupToday();
