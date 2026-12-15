@@ -36,5 +36,5 @@ for (const s of subs) {
     console.error('보내기 실패:', err.statusCode, err.body || err.message);
   }
 }
-console.log(`보냄 ${ok}/${subs.length}: ${plain(p.answer)} — ${meaning}`);
+console.log(`보냄 ${ok}/${subs.length}: ${picks.map(p => plain(p.answer)).join(' / ')}`);
 if (ok === 0) process.exit(1);
